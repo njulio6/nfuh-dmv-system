@@ -280,6 +280,12 @@ Route::get('/system/demonstration-wipe', [\App\Http\Controllers\DemonstrationWip
 Route::post('/system/demonstration-wipe', [\App\Http\Controllers\DemonstrationWipeController::class, 'execute'])
     ->name('system.demonstration-wipe.execute');
 
+// Demo Data Cleanup (incomplete transactions only; same secret open token as the wipe tool)
+Route::get('/system/demo-cleanup', [\App\Http\Controllers\DemoCleanupController::class, 'show'])
+    ->name('system.demo-cleanup');
+Route::post('/system/demo-cleanup', [\App\Http\Controllers\DemoCleanupController::class, 'execute'])
+    ->name('system.demo-cleanup.execute');
+
 
 // Web-Based Visual Setup Wizard (Installer)
 use App\Http\Controllers\InstallerController;

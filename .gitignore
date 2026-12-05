@@ -24,7 +24,9 @@ Thumbs.db
 # Laravel
 /vendor
 /node_modules
+scratch
 /public/build
+.qoder
 /public/hot
 /public/storage
 /storage/*.key
