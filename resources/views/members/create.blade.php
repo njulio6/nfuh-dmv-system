@@ -9,7 +9,7 @@
         back-url="{{ route('members.index') }}" 
     />
 
-    <form action="{{ route('members.store') }}" method="POST" class="flex flex-col gap-6 w-full">
+    <form action="{{ route('members.store') }}" method="POST" enctype="multipart/form-data" class="flex flex-col gap-6 w-full">
         @csrf
 
         @include('members.partials.form')

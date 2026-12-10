@@ -232,6 +232,7 @@
                         >
                             <option value="">All Statuses</option>
                             <option value="active">Active</option>
+                            <option value="pending">Pending Approval</option>
                             <option value="inactive">Inactive</option>
                             <option value="suspended">Suspended</option>
                         </select>

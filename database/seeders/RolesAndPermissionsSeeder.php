@@ -9,121 +9,115 @@ use Spatie\Permission\PermissionRegistrar;
 
 class RolesAndPermissionsSeeder extends Seeder
 {
+    /**
+     * Module permission registry. One permission per module; the Roles &
+     * Permissions screen is the single source of truth for grants.
+     */
+    public static array $permissions = [
+        'members.manage',
+        'njangi.manage',
+        'savings.manage',
+        'loans.manage',
+        'attendance.manage',
+        'reports.view',
+        'settings.manage',
+        'roles.manage',
+        'tools.manage',
+    ];
+
+    /**
+     * Legacy permission names removed by the rework (self-service is inborn,
+     * module actions collapsed into one manage permission per module).
+     */
+    public static array $legacyPermissions = [
+        'attendance.rsvp',
+        'attendance.view_own',
+        'attendance.view_all',
+        'attendance.mark',
+        'attendance.clear_records',
+        'loans.apply',
+        'loans.view_own',
+        'loans.view_all',
+        'loans.committee_review',
+        'loans.approve',
+        'loans.reject',
+        'loans.disburse',
+        'loans.manage_sub_statuses',
+        'savings.deposit_request',
+        'savings.withdraw_request',
+        'savings.view_own',
+        'savings.view_all',
+        'savings.record_deposit',
+        'savings.approve_withdrawal',
+        'savings.disburse_withdrawal',
+        'njangi.submit_payment',
+        'njangi.view_own',
+        'njangi.view_cycles',
+        'njangi.audit_submissions',
+        'njangi.manage_cycles',
+        'njangi.disburse',
+        'members.view',
+        'governance.view_roles',
+    ];
+
+    /**
+     * Default role to permission grants. The 'member' role intentionally has
+     * no permissions: member portal self-service is inborn for approved users.
+     */
+    public static array $roleDefaults = [
+        'member' => [],
+        'General Secretary' => [
+            'members.manage',
+            'attendance.manage',
+            'reports.view',
+        ],
+        'Loan Committee' => [
+            'loans.manage',
+            'reports.view',
+        ],
+        'Financial Secretary' => [
+            'njangi.manage',
+            'savings.manage',
+            'loans.manage',
+            'attendance.manage',
+            'reports.view',
+        ],
+        'Treasurer' => [
+            'njangi.manage',
+            'savings.manage',
+            'loans.manage',
+            'reports.view',
+        ],
+        'admin' => self::ALL,
+    ];
+
+    public const ALL = 'ALL';
+
     public function run(): void
     {
         // Reset cached roles and permissions
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        // 1. Define all permissions grouped by module
-        $permissions = [
-            // Attendance
-            'attendance.rsvp',
-            'attendance.view_own',
-            'attendance.mark',
-            'attendance.view_all',
-
-            // Loans
-            'loans.apply',
-            'loans.view_own',
-            'loans.committee_review',
-            'loans.approve',
-            'loans.reject',
-            'loans.disburse',
-            'loans.manage_sub_statuses',
-
-            // Savings
-            'savings.deposit_request',
-            'savings.withdraw_request',
-            'savings.view_own',
-            'savings.record_deposit',
-            'savings.approve_withdrawal',
-            'savings.disburse_withdrawal',
-            'savings.view_all',
-
-            // Njangi
-            'njangi.submit_payment',
-            'njangi.view_own',
-            'njangi.audit_submissions',
-            'njangi.manage_cycles',
-            'njangi.disburse',
-
-            // Administration & Roles
-            'roles.manage',
-            'members.manage',
-            'settings.manage',
-            'tools.manage',
-        ];
-
-        foreach ($permissions as $permName) {
+        foreach (self::$permissions as $permName) {
             Permission::firstOrCreate(['name' => $permName, 'guard_name' => 'web']);
         }
 
-        // 2. Define standard organizational roles
-        // Member role
-        $memberRole = Role::firstOrCreate(['name' => 'member', 'guard_name' => 'web']);
-        $memberRole->syncPermissions([
-            'attendance.rsvp',
-            'attendance.view_own',
-            'loans.apply',
-            'loans.view_own',
-            'savings.deposit_request',
-            'savings.withdraw_request',
-            'savings.view_own',
-            'njangi.submit_payment',
-            'njangi.view_own',
-        ]);
+        // Drop legacy permissions (detach from every role first)
+        foreach (self::$legacyPermissions as $permName) {
+            $perm = Permission::where('name', $permName)->first();
+            if ($perm) {
+                Role::whereHas('permissions', fn ($q) => $q->where('permissions.id', $perm->id))
+                    ->get()
+                    ->each(fn (Role $role) => $role->revokePermissionTo($perm));
+                $perm->delete();
+            }
+        }
 
-        // General Secretary role
-        $secRole = Role::firstOrCreate(['name' => 'General Secretary', 'guard_name' => 'web']);
-        $secRole->syncPermissions([
-            'attendance.rsvp',
-            'attendance.view_own',
-            'attendance.mark',
-            'attendance.view_all',
-            'members.manage',
-            'savings.view_all',
-        ]);
+        foreach (self::$roleDefaults as $roleName => $perms) {
+            $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+            $role->syncPermissions($perms === self::ALL ? Permission::all() : $perms);
+        }
 
-        // Loan Committee role (Reviews and Approves/Rejects, but cannot disburse)
-        $loanCommRole = Role::firstOrCreate(['name' => 'Loan Committee', 'guard_name' => 'web']);
-        $loanCommRole->syncPermissions([
-            'loans.committee_review',
-            'loans.approve',
-            'loans.reject',
-            'loans.manage_sub_statuses',
-            'loans.view_own',
-            'attendance.rsvp',
-            'attendance.view_own',
-            'savings.view_all',
-        ]);
-
-        // Financial Secretary role (Records collections/deposits and approves withdrawal requests, but cannot disburse)
-        $finSecRole = Role::firstOrCreate(['name' => 'Financial Secretary', 'guard_name' => 'web']);
-        $finSecRole->syncPermissions([
-            'savings.record_deposit',
-            'savings.approve_withdrawal',
-            'savings.view_all',
-            'njangi.audit_submissions',
-            'njangi.manage_cycles',
-            'attendance.rsvp',
-            'attendance.view_own',
-            'attendance.view_all',
-        ]);
-
-        // Treasurer role (Official Custodian & Disburser of funds)
-        $treasurerRole = Role::firstOrCreate(['name' => 'Treasurer', 'guard_name' => 'web']);
-        $treasurerRole->syncPermissions([
-            'loans.disburse',
-            'savings.disburse_withdrawal',
-            'savings.view_all',
-            'njangi.disburse',
-            'attendance.rsvp',
-            'attendance.view_own',
-            'attendance.view_all',
-        ]);
-
-        // Admin role (Superuser with all permissions)
-        $adminRole = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
-        $adminRole->syncPermissions(Permission::all());
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 }

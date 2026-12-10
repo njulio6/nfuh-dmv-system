@@ -42,7 +42,11 @@ class NjangiSession extends Model
                 $session->check_in_closes_at = '21:00:00';
             }
             if (empty($session->check_in_timezone)) {
-                $session->check_in_timezone = 'America/New_York';
+                try {
+                    $session->check_in_timezone = \App\Models\Setting::first()?->timezone ?: 'America/New_York';
+                } catch (\Throwable $e) {
+                    $session->check_in_timezone = 'America/New_York';
+                }
             }
         });
     }

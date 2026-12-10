@@ -35,24 +35,46 @@ test('user without member profile and without admin role is forbidden', function
     $response->assertStatus(403);
 });
 
-test('member with admin role lands on admin dashboard', function () {
+test('member whose role holds officer permissions lands on admin dashboard', function () {
+    (new \Database\Seeders\RolesAndPermissionsSeeder())->run();
+
     $user = User::factory()->create();
     $member = Member::create([
         'organization_id' => $this->org->id,
         'member_code' => 'MD-2026-001',
-        'first_name' => 'Admin',
+        'first_name' => 'Officer',
         'last_name' => 'User',
         'email' => $user->email,
         'phone' => '1234567890',
     ]);
-    
-    // Assign Secretary role (admin role)
+
+    // General Secretary carries members.manage, which makes the account an officer
+    $user->assignRole('General Secretary');
+
+    $response = $this->actingAs($user)->get('/dashboard');
+    $response->assertStatus(200);
+    $response->assertViewIs('dashboard');
+});
+
+test('legacy member role label alone no longer unlocks the officer dashboard', function () {
+    (new \Database\Seeders\RolesAndPermissionsSeeder())->run();
+
+    $user = User::factory()->create();
+    $member = Member::create([
+        'organization_id' => $this->org->id,
+        'member_code' => 'MD-2026-011',
+        'first_name' => 'Legacy',
+        'last_name' => 'Secretary',
+        'email' => $user->email,
+        'phone' => '1234567899',
+    ]);
+
     $role = \App\Models\MemberRole::firstOrCreate(['name' => 'Secretary']);
     $member->roles()->sync([$role->id]);
 
     $response = $this->actingAs($user)->get('/dashboard');
     $response->assertStatus(200);
-    $response->assertViewIs('dashboard');
+    $response->assertViewIs('dashboard.member');
 });
 
 test('member without admin roles lands on member portal dashboard', function () {

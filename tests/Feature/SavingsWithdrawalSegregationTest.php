@@ -10,13 +10,18 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 
 /**
  * Regression tests for the four post-demo withdrawal bugs (Nov 3 2026 demo, Revision 11):
- *   1. Treasurer could not find the Disburse action (default work-queue tab per permission).
+ *   1. An officer could not find the Disburse action (the page lands on the queue that has work).
  *   2. Same officer could approve AND disburse the same withdrawal (segregation-of-duties setting).
  *   3. Approval wrongly blocked a request that was more than half the member's balance (double-counted reservation).
  *   4. Disbursed/rejected requests must never be payable twice (row locking).
  *
  * These use REAL Financial Secretary / Treasurer officer accounts, not the generic admin helper,
  * because the demo bug only reproduces with two distinct non-admin officers.
+ *
+ * Permission rework note: savings.approve_withdrawal / savings.disburse_withdrawal collapsed into a
+ * single savings.manage permission, so role-level approve/disburse splitting is gone by design. Only
+ * two segregation layers remain: an officer acting on their own request, and the approver != disburser
+ * setting (require_separate_withdrawal_disburser).
  */
 
 beforeEach(function () {
@@ -103,22 +108,50 @@ test('a real Financial Secretary account can approve a withdrawal out of the box
     expect($req->fresh()->status)->toEqual('approved');
 });
 
-test('a real Treasurer account cannot approve a withdrawal by default (no approve permission)', function () {
+test('a real Treasurer account can approve a withdrawal (savings.manage covers both steps)', function () {
     [$user, $member, $org] = wsSegMember(1000.00);
     $treasurer = wsSegTreasurer();
     $req = wsSegWithdrawalRequest($member, $org, 200.00);
 
     $this->actingAs($treasurer)->post(route('savings.withdrawal-requests.approve', $req->id), [
         'admin_notes' => 'x',
-    ])->assertStatus(403);
+    ])->assertSessionHas('success');
+
+    expect($req->fresh()->status)->toEqual('approved');
 });
 
-test('a real Financial Secretary account cannot disburse by default (no disburse permission)', function () {
+test('a real Financial Secretary account can also disburse (savings.manage covers both steps)', function () {
+    \Illuminate\Support\Facades\Storage::fake('public');
+
     [$user, $member, $org] = wsSegMember(1000.00);
     $finSec = wsSegFinancialSecretary();
     $req = wsSegWithdrawalRequest($member, $org, 200.00, 'approved');
 
     $this->actingAs($finSec)->post(route('savings.withdrawal-requests.disburse', $req->id), [
+        'disbursement_method' => 'zelle',
+        'disbursement_destination' => 'zelle@member.com',
+        'disbursement_date' => now()->toDateString(),
+        'disbursement_proof' => \Illuminate\Http\UploadedFile::fake()->create('r.png', 100, 'image/png'),
+    ])->assertSessionHas('success');
+
+    expect($req->fresh()->status)->toEqual('disbursed');
+});
+
+test('an officer without savings.manage is blocked from both approve and disburse', function () {
+    \Illuminate\Support\Facades\Storage::fake('public');
+
+    [$user, $member, $org] = wsSegMember(1000.00);
+    $secretary = User::factory()->create();
+    $secretary->assignRole('General Secretary');
+
+    $pending = wsSegWithdrawalRequest($member, $org, 200.00);
+    $approved = wsSegWithdrawalRequest($member, $org, 200.00, 'approved');
+
+    $this->actingAs($secretary)->post(route('savings.withdrawal-requests.approve', $pending->id), [
+        'admin_notes' => 'x',
+    ])->assertStatus(403);
+
+    $this->actingAs($secretary)->post(route('savings.withdrawal-requests.disburse', $approved->id), [
         'disbursement_method' => 'zelle',
         'disbursement_destination' => 'zelle@member.com',
         'disbursement_date' => now()->toDateString(),
@@ -285,24 +318,27 @@ test('an already-disbursed withdrawal cannot be disbursed again', function () {
     expect((float) $member->fresh()->savings_balance)->toEqual($settledAfterFirst);
 });
 
-// ── Bug 1: default landing tab is chosen from the officer's own permissions ────────────────────
+// ── Bug 1: the default landing tab points at the queue that actually has work ──────────────────
 
-test('a Financial Secretary visiting the withdrawals page defaults to the Pending Review tab', function () {
+test('an officer visiting the withdrawals page defaults to the Pending Review tab when reviews exist', function () {
     [$user, $member, $org] = wsSegMember(1000.00);
     $finSec = wsSegFinancialSecretary();
+    $treasurer = wsSegTreasurer();
     wsSegWithdrawalRequest($member, $org, 100.00, 'pending');
     wsSegWithdrawalRequest($member, $org, 100.00, 'approved');
 
-    $response = $this->actingAs($finSec)->get(route('savings.withdrawal-requests'));
+    $this->actingAs($finSec)->get(route('savings.withdrawal-requests'))
+        ->assertOk()
+        ->assertViewHas('activeStatus', 'pending');
 
-    $response->assertOk();
-    $response->assertViewHas('activeStatus', 'pending');
+    $this->actingAs($treasurer)->get(route('savings.withdrawal-requests'))
+        ->assertOk()
+        ->assertViewHas('activeStatus', 'pending');
 });
 
-test('a Treasurer visiting the withdrawals page defaults to the Awaiting Disbursement tab', function () {
+test('with no request awaiting review the page defaults to the Awaiting Disbursement tab', function () {
     [$user, $member, $org] = wsSegMember(1000.00);
     $treasurer = wsSegTreasurer();
-    wsSegWithdrawalRequest($member, $org, 100.00, 'pending');
     wsSegWithdrawalRequest($member, $org, 100.00, 'approved');
 
     $response = $this->actingAs($treasurer)->get(route('savings.withdrawal-requests'));
@@ -311,12 +347,12 @@ test('a Treasurer visiting the withdrawals page defaults to the Awaiting Disburs
     $response->assertViewHas('activeStatus', 'approved');
 });
 
-test('an admin visiting the withdrawals page defaults to the All tab', function () {
+test('with both queues empty the page defaults to the All tab', function () {
     [$user, $member, $org] = wsSegMember(1000.00);
     $admin = User::factory()->create();
     $admin->assignRole('admin');
-    wsSegWithdrawalRequest($member, $org, 100.00, 'pending');
-    wsSegWithdrawalRequest($member, $org, 100.00, 'approved');
+    wsSegWithdrawalRequest($member, $org, 100.00, 'disbursed');
+    wsSegWithdrawalRequest($member, $org, 100.00, 'rejected');
 
     $response = $this->actingAs($admin)->get(route('savings.withdrawal-requests'));
 
@@ -324,7 +360,7 @@ test('an admin visiting the withdrawals page defaults to the All tab', function 
     $response->assertViewHas('activeStatus', 'all');
 });
 
-test('an explicit status query parameter overrides the permission-based default tab', function () {
+test('an explicit status query parameter overrides the queue-based default tab', function () {
     [$user, $member, $org] = wsSegMember(1000.00);
     $treasurer = wsSegTreasurer();
 
@@ -368,11 +404,12 @@ test('the withdrawals page renders every status row and button state without err
         ->assertOk()
         ->assertSee('You Approved');
 
-    // A Financial Secretary (no disburse permission at all) sees "Awaiting Payout" instead.
+    // A Financial Secretary holds the same savings.manage permission, so the payout action is offered
+    // to them as well (only the record-level approver check can hide it).
     $this->actingAs($finSec)
         ->get(route('savings.withdrawal-requests', ['status' => 'approved']))
         ->assertOk()
-        ->assertSee('Awaiting Payout');
+        ->assertSee('Disburse');
 });
 
 test('rejecting an approved withdrawal marks its pending ledger entry rejected instead of deleting it', function () {

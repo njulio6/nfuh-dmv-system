@@ -23,7 +23,7 @@
 
         roleCounts: {
             @foreach($roles as $r)
-                '{{ $r->name }}': {{ $r->name === 'member' ? $r->permissions->whereIn('name', \App\Models\User::$defaultMemberPermissions)->count() : $r->permissions->count() }},
+                '{{ $r->name }}': {{ $r->permissions->count() }},
             @endforeach
         },
 
@@ -572,7 +572,7 @@
                             :class="activeMatrixRole === '{{ $r->name }}' ? 'bg-white/20 text-current' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300'"
                             class="px-1.5 py-0.2 rounded-full text-[11px] font-mono font-bold"
                         >
-                            {{ $r->name === 'member' ? $r->permissions->whereIn('name', \App\Models\User::$defaultMemberPermissions)->count() : $r->permissions->count() }}
+                            {{ $r->permissions->count() }}
                         </span>
                     </button>
                 @endforeach
@@ -580,8 +580,34 @@
 
             <div class="text-[13px] text-zinc-500 dark:text-zinc-400 font-medium shrink-0 hidden sm:block">
                 <span class="font-bold text-zinc-900 dark:text-white" x-text="roleCounts[activeMatrixRole] || 0"></span> of 
-                <span x-text="activeMatrixRole === 'member' ? '{{ count(\App\Models\User::$defaultMemberPermissions) }}' : '{{ $allPermissions->count() }}'"></span> active
+                <span x-text="'{{ $allPermissions->count() }}'"></span> active
             </div>
+
+            <!-- Create Custom Role -->
+            <form method="POST" action="{{ route('admin.roles.store') }}" class="flex flex-col gap-1 shrink-0">
+                @csrf
+                <div class="flex items-center gap-1.5">
+                    <input 
+                        type="text" 
+                        name="name" 
+                        value="{{ old('name') }}"
+                        placeholder="New role name"
+                        maxlength="50"
+                        class="w-36 px-2.5 py-1.5 text-[13px] font-medium rounded-[8px] border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:border-brand-primary focus:outline-none"
+                    >
+                    <button 
+                        type="submit" 
+                        title="Create a custom role, then tick the modules it may manage"
+                        class="flex items-center gap-1 px-3 py-1.5 rounded-[8px] text-[13px] font-bold border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-brand-primary hover:text-brand-primary transition-all cursor-pointer select-none"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                        <span>Add Role</span>
+                    </button>
+                </div>
+                @foreach($errors->get('name') as $message)
+                    <span class="text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ $message }}</span>
+                @endforeach
+            </form>
         </div>
 
         <!-- Permissions Form Per Role -->
@@ -589,15 +615,6 @@
             @php
                 $rolePermissions = $role->permissions->pluck('name')->toArray();
                 $isMemberRole = ($role->name === 'member');
-
-                // For 'member' role, hide unrealistic administrative & officer permissions.
-                // Only realistic self-service permissions are shown.
-                $displayModules = $permissionsByModule->map(function ($perms) use ($isMemberRole) {
-                    if ($isMemberRole) {
-                        return $perms->filter(fn($p) => in_array($p->name, \App\Models\User::$defaultMemberPermissions, true));
-                    }
-                    return $perms;
-                })->filter(fn($perms) => $perms->count() > 0);
             @endphp
             <div x-show="activeMatrixRole === '{{ $role->name }}'">
                 @if($isMemberRole)
@@ -607,11 +624,9 @@
                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                         </span>
                         <div class="flex flex-col gap-1 text-xs text-blue-950 dark:text-blue-200">
-                            <span class="font-bold text-[13px]">Member Role Access & Restriction Policy</span>
+                            <span class="font-bold text-[13px]">Role Permission Matrix</span>
                             <p class="text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                                By default, all general members have full self-service portal access to savings, loans, payments, and attendance without needing any role assigned.
-                                Assign this <strong>Member</strong> role to a user only when you want to enforce specific restrictions on that user (e.g. unchecking loan applications or withdrawal requests).
-                                Unrealistic administrative and officer permissions (loan approvals, fund disbursements, cycle management, system tools) are hidden below.
+                                Every approved member gets full self-service portal access (own savings, loans, njangi payments, attendance) without any permission assigned. The permissions below only control the officer management areas: grant a permission to a role and every user with that role gains that module. This <strong>Member</strong> role normally holds no permissions.
                             </p>
                         </div>
                     </div>
@@ -623,7 +638,7 @@
 
                     <!-- Clean 3-Column Responsive Grid of Module Cards -->
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mb-6">
-                        @foreach($displayModules as $moduleName => $perms)
+                        @foreach($permissionsByModule as $moduleName => $perms)
                             <div class="bg-white dark:bg-zinc-900 border border-zinc-200/60 dark:border-zinc-800/60 rounded-[10px] p-4 flex flex-col justify-between shadow-2xs">
                                 <div>
                                     <!-- Module Card Header -->
@@ -692,6 +707,28 @@
                         </button>
                     </div>
                 </form>
+
+                @unless(in_array($role->name, ['admin', 'member'], true))
+                    <!-- Remove Role (kept outside the permissions form so nesting stays valid) -->
+                    <form 
+                        method="POST" 
+                        action="{{ route('admin.roles.destroy', $role->id) }}" 
+                        class="flex items-center justify-between gap-3 pb-6"
+                        onsubmit="return confirm('Delete the {{ $role->name }} role? Any standard role can be restored with Sync Defaults.');"
+                    >
+                        @csrf
+                        @method('DELETE')
+                        <span class="text-[12px] font-semibold text-zinc-400 dark:text-zinc-500">
+                            Roles still assigned to a user cannot be deleted.
+                        </span>
+                        <button 
+                            type="submit" 
+                            class="px-4 py-2 border border-rose-200/80 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[13px] font-bold rounded-[10px] transition-all active:scale-[0.98] cursor-pointer select-none"
+                        >
+                            Delete {{ ucfirst($role->name) }} Role
+                        </button>
+                    </form>
+                @endunless
             </div>
         @endforeach
 
@@ -808,16 +845,9 @@
                                 <div class="flex flex-col min-w-0">
                                     <span class="text-[13.5px] font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
                                         {{ ucfirst($r->name) }}
-                                        @if($r->name === 'member')
-                                            <span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/40">Custom Restrictions</span>
-                                        @endif
                                     </span>
                                     <span class="text-[11px] text-zinc-400 font-mono mt-0.5">
-                                        @if($r->name === 'member')
-                                            {{ $r->permissions->whereIn('name', \App\Models\User::$defaultMemberPermissions)->count() }} rules (for restricting member)
-                                        @else
-                                            {{ $r->permissions->count() }} permissions
-                                        @endif
+                                        {{ $r->permissions->count() }} permissions
                                     </span>
                                 </div>
                             </label>

@@ -384,7 +384,7 @@
                             <span>Time Window</span>
                         </button>
 
-                        @can('attendance.clear_records')
+                        @can('attendance.manage')
                             <!-- Reset Session Records Button (Protected Admin Action) -->
                             <button 
                                 type="button" 
@@ -542,6 +542,22 @@
 
                     <!-- Filter Dropdowns -->
                     <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+                        <!-- Member Group Filter -->
+                        <div class="relative flex-1 sm:flex-none min-w-[160px]">
+                            <select 
+                                name="member_filter"
+                                onchange="this.form.submit()"
+                                class="w-full appearance-none bg-zinc-50/70 dark:bg-zinc-950/40 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 pl-3.5 pr-8 py-2.5 rounded-xl text-xs font-semibold focus:outline-none focus:border-brand-primary text-zinc-800 dark:text-zinc-200 cursor-pointer transition-colors shadow-2xs"
+                            >
+                                <option value="">All Members</option>
+                                <option value="cycle" {{ request('member_filter') === 'cycle' ? 'selected' : '' }}>Cycle Members</option>
+                                <option value="beneficiaries" {{ request('member_filter') === 'beneficiaries' ? 'selected' : '' }}>Beneficiaries</option>
+                            </select>
+                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-zinc-400">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </div>
+                        </div>
+
                         <!-- Verification Status Filter -->
                         <div class="relative flex-1 sm:flex-none min-w-[160px]">
                             <select 
@@ -571,7 +587,7 @@
                             <span>Export CSV</span>
                         </a>
 
-                        @if(request('search') || request('attendance_filter'))
+                        @if(request('search') || request('attendance_filter') || request('member_filter'))
                             <a 
                                 href="{{ route('attendance.desk', ['session_id' => $selectedSession->id]) }}" 
                                 class="inline-flex items-center gap-1 px-3 py-2.5 text-xs font-bold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-colors shrink-0"
@@ -597,9 +613,7 @@
                     >
                         <div class="flex items-start justify-between gap-2.5">
                             <div class="flex items-center gap-2.5 min-w-0">
-                                <div class="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center font-bold text-xs text-zinc-700 dark:text-zinc-300 shrink-0">
-                                    {{ substr($m->first_name, 0, 1) }}{{ substr($m->last_name, 0, 1) }}
-                                </div>
+                                <x-member-avatar :member="$m" size="sm" />
                                 <div class="flex flex-col min-w-0">
                                     <div class="font-bold text-sm text-zinc-900 dark:text-white truncate flex items-center gap-1.5 flex-wrap">
                                         <span>{{ $m->name }}</span>
@@ -796,9 +810,7 @@
                                     <!-- Member Info -->
                                     <td class="px-4 py-3.5">
                                         <div class="flex items-center gap-3">
-                                            <div class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center font-bold text-xs text-zinc-700 dark:text-zinc-300 shrink-0">
-                                                {{ substr($m->first_name, 0, 1) }}{{ substr($m->last_name, 0, 1) }}
-                                            </div>
+                                            <x-member-avatar :member="$m" size="sm" />
                                             <div class="flex flex-col">
                                                 <div class="font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
                                                     <span>{{ $m->name }}</span>
@@ -1514,7 +1526,7 @@
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- MODAL 6: RESET SESSION ATTENDANCE RECORDS (STRICT CHALLENGE MODAL)   -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
-    @can('attendance.clear_records')
+    @can('attendance.manage')
     <div 
         x-show="clearSessionModalOpen" 
         x-cloak 

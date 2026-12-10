@@ -25,26 +25,20 @@ class DashboardController extends Controller
         // Find member linked to this user (by user_id, falling back to email)
         $member = MemberResolver::fromUser($user);
 
-        // Admin/Officer check: Check for Spatie officer roles OR legacy member roles
-        $officerRoles = ['admin', 'Treasurer', 'Financial Secretary', 'Loan Committee', 'General Secretary'];
-        $isAdmin = method_exists($user, 'hasAnyRole') && $user->hasAnyRole($officerRoles);
-        
-        if (!$isAdmin && $member) {
-            $adminRoles = ['Secretary', 'Treasurer', 'Financial Secretary', 'Loan Officer', 'Lead Nformi', 'Loan Committee', 'General Secretary'];
-            $isAdmin = $member->roles()->whereIn('name', $adminRoles)->exists();
-        }
+        // Officer check is permission-driven: holding any module permission qualifies
+        $isAdmin = $user->isOfficer();
 
         $isDualRole = $isAdmin && ($member !== null);
         $portalMode = session('portal_mode', 'officer');
 
         if ($isAdmin && (!$member || $portalMode === 'officer')) {
             // Permission checks
-            $canViewMembers = method_exists($user, 'can') ? ($user->can('members.view') || $user->hasRole('admin')) : true;
-            $canViewNjangi = method_exists($user, 'can') ? ($user->can('njangi.view_cycles') || $user->can('njangi.manage_cycles') || $user->can('njangi.audit_submissions') || $user->can('njangi.disburse') || $user->hasRole('admin')) : true;
-            $canViewSavings = method_exists($user, 'can') ? ($user->can('savings.view_all') || $user->can('savings.approve_withdrawal') || $user->can('savings.disburse_withdrawal') || $user->can('savings.record_deposit') || $user->hasRole('admin')) : true;
-            $canViewLoans = method_exists($user, 'can') ? ($user->can('loans.view_all') || $user->can('loans.committee_review') || $user->can('loans.approve') || $user->can('loans.disburse') || $user->hasRole('admin')) : true;
-            $canViewAttendance = method_exists($user, 'can') ? ($user->can('attendance.view') || $user->can('attendance.view_all') || $user->can('attendance.mark') || $user->hasRole('admin')) : true;
-            $canViewGovernance = method_exists($user, 'can') ? ($user->can('governance.view_roles') || $user->can('roles.manage') || $user->hasRole('admin')) : true;
+            $canViewMembers = $user->can('members.manage');
+            $canViewNjangi = $user->can('njangi.manage');
+            $canViewSavings = $user->can('savings.manage');
+            $canViewLoans = $user->can('loans.manage');
+            $canViewAttendance = $user->can('attendance.manage');
+            $canViewGovernance = $user->can('roles.manage');
 
             // Global Metrics
             $totalMembersCount = \App\Models\Member::count();
@@ -83,8 +77,8 @@ class DashboardController extends Controller
             // Withdrawal work queues: 'pending' = awaiting review, 'approved' = awaiting payout
             $pendingSavingsWithdrawals = \App\Models\SavingsWithdrawalRequest::where('status', 'pending')->count();
             $awaitingDisbursementWithdrawals = \App\Models\SavingsWithdrawalRequest::where('status', 'approved')->count();
-            $canApproveWithdrawals = $user->hasRole('admin') || $user->can('savings.approve_withdrawal');
-            $canDisburseWithdrawals = $user->hasRole('admin') || $user->can('savings.disburse_withdrawal');
+            // A single savings.manage permission covers both withdrawal queues
+            $canManageWithdrawals = $user->can('savings.manage');
             $pendingCommitteeLoans = \App\Models\LoanRequest::where('status', 'pending_committee')->count();
             $pendingDisbursementLoans = \App\Models\LoanRequest::where('status', 'approved_pending_disbursement')->count();
             $pendingRepaymentRequests = \App\Models\LoanRepaymentRequest::where('status', 'pending')->count();
@@ -183,8 +177,7 @@ class DashboardController extends Controller
                 'pendingSavingsDeposits',
                 'pendingSavingsWithdrawals',
                 'awaitingDisbursementWithdrawals',
-                'canApproveWithdrawals',
-                'canDisburseWithdrawals',
+                'canManageWithdrawals',
                 'pendingCommitteeLoans',
                 'pendingDisbursementLoans',
                 'pendingRepaymentRequests',
@@ -538,14 +531,8 @@ class DashboardController extends Controller
             return redirect()->route('login');
         }
 
-        $officerRoles = ['admin', 'Treasurer', 'Financial Secretary', 'Loan Committee', 'General Secretary'];
-        $isOfficer = method_exists($user, 'hasAnyRole') && $user->hasAnyRole($officerRoles);
+        $isOfficer = $user->isOfficer();
         $member = MemberResolver::fromUser($user);
-
-        if (!$isOfficer && $member) {
-            $adminRoles = ['Secretary', 'Treasurer', 'Financial Secretary', 'Loan Officer', 'Lead Nformi', 'Loan Committee', 'General Secretary'];
-            $isOfficer = $member->roles()->whereIn('name', $adminRoles)->exists();
-        }
 
         if ($mode === 'officer' && $isOfficer) {
             session(['portal_mode' => 'officer']);

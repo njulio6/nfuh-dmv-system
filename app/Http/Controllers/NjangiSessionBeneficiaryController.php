@@ -23,7 +23,19 @@ class NjangiSessionBeneficiaryController extends Controller
 
         $currentBeneficiaryIds = $njangiSession->beneficiaries->pluck('njangi_cycle_member_id')->toArray();
 
-        return view('njangi.sessions.beneficiaries', compact('njangiSession', 'cycleMembers', 'currentBeneficiaryIds'));
+        // Benefited status: same rule as the single-benefit check, cycle members who
+        // already benefit in another session of this cycle. Month = that session's date.
+        $benefitedMap = NjangiSessionBeneficiary::whereIn('njangi_cycle_member_id', $cycleMembers->pluck('id'))
+            ->whereHas('session', function ($q) use ($njangiSession) {
+                $q->where('njangi_cycle_id', $njangiSession->njangi_cycle_id)
+                    ->where('id', '!=', $njangiSession->id);
+            })
+            ->with('session')
+            ->get()
+            ->groupBy('njangi_cycle_member_id')
+            ->map(fn ($group) => $group->first()->session?->session_date);
+
+        return view('njangi.sessions.beneficiaries', compact('njangiSession', 'cycleMembers', 'currentBeneficiaryIds', 'benefitedMap'));
     }
 
     public function update(Request $request, NjangiSession $njangiSession)

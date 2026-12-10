@@ -19,10 +19,6 @@ class MemberPortalController extends Controller
             return redirect()->route('login');
         }
 
-        if (!$user->hasRole('admin') && !$user->can('njangi.submit_payment')) {
-            abort(403, 'Unauthorized action. You do not have permission to submit Njangi payments.');
-        }
-
         $member = MemberResolver::fromUser($user);
         if (!$member) {
             return redirect()->back()->with('error', 'No member profile found associated with this user account.');
@@ -31,7 +27,7 @@ class MemberPortalController extends Controller
         $validated = $request->validate([
             'njangi_session_id' => ['required', 'exists:njangi_sessions,id'],
             'amount' => ['required', 'numeric', 'min:0.01'],
-            'is_attending' => ['required', 'boolean'],
+            'is_attending' => ['nullable', 'boolean'],
             'screenshot' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:5120'], // Max 5MB
             'member_note' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -57,11 +53,11 @@ class MemberPortalController extends Controller
             'njangi_cycle_id' => $session->njangi_cycle_id,
             'njangi_session_id' => $session->id,
             'amount' => $validated['amount'],
-            'is_attending' => $validated['is_attending'],
+            'is_attending' => $request->boolean('is_attending', true),
             'screenshot_path' => $path,
             'status' => 'pending',
             'submitted_at' => now(),
-            'member_note' => $validated['member_note'],
+            'member_note' => $validated['member_note'] ?? null,
         ]);
 
         return redirect()->route('member.njangi-payments')->with('success', 'Your payment submission has been uploaded successfully and is pending review by the treasurer.');
@@ -72,10 +68,6 @@ class MemberPortalController extends Controller
         $user = Auth::user();
         if (!$user) {
             return redirect()->route('login');
-        }
-
-        if (!$user->hasRole('admin') && !$user->can('njangi.view_own') && !$user->can('njangi.submit_payment')) {
-            abort(403, 'Unauthorized action. You do not have permission to view Njangi records.');
         }
 
         $member = MemberResolver::fromUser($user);
@@ -243,10 +235,6 @@ class MemberPortalController extends Controller
         $user = Auth::user();
         if (!$user) {
             return redirect()->route('login');
-        }
-
-        if (!$user->hasRole('admin') && !$user->can('njangi.view_own')) {
-            abort(403, 'Unauthorized action. You do not have permission to view Njangi reports.');
         }
 
         $member = MemberResolver::fromUser($user);

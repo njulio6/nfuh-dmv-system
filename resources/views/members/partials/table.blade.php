@@ -31,7 +31,10 @@
                     
                     <!-- Name Cell -->
                     <td class="py-2.5 px-3 text-zinc-900 dark:text-white font-bold text-sm select-text">
-                        {{ $member->first_name }} {{ $member->last_name }}
+                        <div class="flex items-center gap-2.5">
+                            <x-member-avatar :member="$member" size="sm" />
+                            <span>{{ $member->first_name }} {{ $member->last_name }}</span>
+                        </div>
                     </td>
 
                     <!-- State Cell -->

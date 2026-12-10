@@ -3,7 +3,7 @@
 @section('content')
 
 @php
-    $canManageSubStatuses = auth()->user() && (auth()->user()->hasRole('admin') || auth()->user()->can('loans.manage_sub_statuses') || auth()->user()->can('settings.manage'));
+    $canManageSubStatuses = auth()->user() && auth()->user()->can('loans.manage');
 @endphp
 
 <!-- Wrapper for Alpine state context -->

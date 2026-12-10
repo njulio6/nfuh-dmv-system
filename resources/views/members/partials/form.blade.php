@@ -215,6 +215,7 @@
                 defaultLabel: 'Active',
                 options: [
                     { value: 'active', label: 'Active' },
+                    { value: 'pending', label: 'Pending Approval' },
                     { value: 'inactive', label: 'Inactive' },
                     { value: 'suspended', label: 'Suspended' }
                 ]
@@ -273,10 +274,30 @@
             <!-- Join Date Calendar Component -->
             <x-premium-datepicker 
                 label="Join Date" 
-                name="join_date" 
+                name="join_date"
                 required="true"
-                value="{{ old('join_date', isset($member->join_date) ? \Illuminate\Support\Carbon::parse($member->join_date)->format('Y-m-d') : '') }}" 
+                value="{{ old('join_date', isset($member->join_date) ? \Illuminate\Support\Carbon::parse($member->join_date)->format('Y-m-d') : '') }}"
             />
+        </div>
+    
+        <!-- Profile Photo -->
+        <div class="flex flex-col">
+            <label for="photo" class="text-[10px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 mb-1.5">Profile Photo <span class="normal-case font-medium text-zinc-400">(optional, JPG/PNG/WEBP, max 2MB)</span></label>
+            <div class="flex items-center gap-4">
+                @if(isset($member) && !empty($member->photo))
+                    <img src="{{ asset('storage/' . $member->photo) }}" alt="{{ $member->name }}" class="w-14 h-14 rounded-full object-cover ring-1 ring-zinc-200 dark:ring-zinc-700">
+                @endif
+                <input 
+                    type="file" 
+                    name="photo" 
+                    id="photo" 
+                    accept="image/jpeg,image/png,image/webp"
+                    class="block w-full text-xs font-medium text-zinc-600 dark:text-zinc-300 file:mr-3 file:px-4 file:py-2.5 file:rounded-xl file:border-0 file:bg-zinc-100 dark:file:bg-zinc-800 file:text-zinc-800 dark:file:text-zinc-200 file:font-bold file:cursor-pointer hover:file:bg-zinc-200 dark:hover:file:bg-zinc-700"
+                >
+            </div>
+            @error('photo')
+                <span class="text-[11px] text-red-500 mt-1">{{ $message }}</span>
+            @enderror
         </div>
     </div>
 

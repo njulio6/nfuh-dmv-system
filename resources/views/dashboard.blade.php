@@ -68,7 +68,7 @@
                 <span>Refresh</span>
             </button>
 
-            @if(Auth::user()->hasRole('admin'))
+            @can('tools.manage')
                 <a 
                     href="{{ route('admin.tools') }}" 
                     class="px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shadow-2xs select-none active:scale-95"
@@ -76,7 +76,7 @@
                     <i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-primary"></i>
                     <span>System Tools</span>
                 </a>
-            @endif
+            @endcan
 
             <!-- Export Dropdown with Print/PDF and Excel/CSV options -->
             <div x-data="{ exportOpen: false }" class="relative col-span-2 sm:col-span-1 md:col-span-auto" @click.outside="exportOpen = false">
@@ -117,6 +117,7 @@
 
                     <div class="h-px bg-zinc-100 dark:border-zinc-800 my-1"></div>
 
+                    @canany(['reports.view', 'loans.manage'])
                     <a 
                         href="{{ route('reports.export.loans') }}"
                         class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors text-left"
@@ -127,7 +128,9 @@
                             <div class="text-[10px] text-zinc-400 font-normal">Active & historical loan records</div>
                         </div>
                     </a>
+                    @endcanany
 
+                    @canany(['reports.view', 'savings.manage'])
                     <a 
                         href="{{ route('reports.export.savings') }}"
                         class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors text-left"
@@ -138,7 +141,9 @@
                             <div class="text-[10px] text-zinc-400 font-normal">Approved savings with before/after balances</div>
                         </div>
                     </a>
+                    @endcanany
 
+                    @canany(['reports.view', 'njangi.manage'])
                     <a 
                         href="{{ route('reports.export.njangi') }}"
                         class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors text-left"
@@ -149,7 +154,9 @@
                             <div class="text-[10px] text-zinc-400 font-normal">Rotational contributions ledger</div>
                         </div>
                     </a>
+                    @endcanany
 
+                    @canany(['reports.view', 'attendance.manage'])
                     <a 
                         href="{{ route('reports.export.attendance') }}"
                         class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors text-left"
@@ -160,6 +167,7 @@
                             <div class="text-[10px] text-zinc-400 font-normal">Meeting roll-call & verification audit</div>
                         </div>
                     </a>
+                    @endcanany
                 </div>
             </div>
         </div>
@@ -181,10 +189,9 @@
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- 2. OFFICER QUEUES & URGENT ATTENTION (PERMISSION FILTERED)          -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
-    @if(($canApproveWithdrawals ?? false) || ($canDisburseWithdrawals ?? false))
+    @if($canManageWithdrawals ?? false)
         <div class="no-print grid grid-cols-1 sm:grid-cols-2 gap-4">
-            @if($canApproveWithdrawals)
-                <a href="{{ route('savings.withdrawal-requests', ['status' => 'pending']) }}" class="group bg-white dark:bg-zinc-900 border rounded-2xl p-4 sm:p-5 shadow-xs flex items-center justify-between gap-4 transition-all {{ $pendingSavingsWithdrawals > 0 ? 'border-amber-300/80 dark:border-amber-700/60 hover:border-amber-400' : 'border-zinc-200/80 dark:border-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700' }}">
+            <a href="{{ route('savings.withdrawal-requests', ['status' => 'pending']) }}" class="group bg-white dark:bg-zinc-900 border rounded-2xl p-4 sm:p-5 shadow-xs flex items-center justify-between gap-4 transition-all {{ $pendingSavingsWithdrawals > 0 ? 'border-amber-300/80 dark:border-amber-700/60 hover:border-amber-400' : 'border-zinc-200/80 dark:border-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700' }}">
                     <div class="flex items-center gap-3 min-w-0">
                         <span class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                             <i data-lucide="inbox" class="w-5 h-5"></i>
@@ -198,10 +205,8 @@
                         <span class="text-2xl font-extrabold font-display {{ $pendingSavingsWithdrawals > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-400' }}">{{ $pendingSavingsWithdrawals }}</span>
                         <i data-lucide="arrow-right" class="w-4 h-4 text-zinc-400 group-hover:text-brand-primary transition-colors"></i>
                     </div>
-                </a>
-            @endif
-            @if($canDisburseWithdrawals)
-                <a href="{{ route('savings.withdrawal-requests', ['status' => 'approved']) }}" class="group bg-white dark:bg-zinc-900 border rounded-2xl p-4 sm:p-5 shadow-xs flex items-center justify-between gap-4 transition-all {{ $awaitingDisbursementWithdrawals > 0 ? 'border-sky-300/80 dark:border-sky-700/60 hover:border-sky-400' : 'border-zinc-200/80 dark:border-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700' }}">
+            </a>
+            <a href="{{ route('savings.withdrawal-requests', ['status' => 'approved']) }}" class="group bg-white dark:bg-zinc-900 border rounded-2xl p-4 sm:p-5 shadow-xs flex items-center justify-between gap-4 transition-all {{ $awaitingDisbursementWithdrawals > 0 ? 'border-sky-300/80 dark:border-sky-700/60 hover:border-sky-400' : 'border-zinc-200/80 dark:border-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700' }}">
                     <div class="flex items-center gap-3 min-w-0">
                         <span class="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
                             <i data-lucide="arrow-up-right" class="w-5 h-5"></i>
@@ -216,7 +221,6 @@
                         <i data-lucide="arrow-right" class="w-4 h-4 text-zinc-400 group-hover:text-brand-primary transition-colors"></i>
                     </div>
                 </a>
-            @endif
         </div>
     @endif
     <!-- ═══════════════════════════════════════════════════════════════════ -->
@@ -251,10 +255,12 @@
                     <span class="text-emerald-600 dark:text-emerald-400 font-bold inline-flex items-center gap-1">
                         <i data-lucide="check-circle" class="w-3.5 h-3.5 no-print"></i> {{ $activeMembersCount }} Active
                     </span>
+                    @can('members.manage')
                     <a href="{{ route('members.index') }}" class="no-print text-zinc-400 group-hover:text-brand-primary transition-colors flex items-center gap-1">
                         <span>Registry</span>
                         <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                     </a>
+                    @endcan
                 </div>
             </div>
         @endif
@@ -286,10 +292,12 @@
                     <span class="text-amber-600 dark:text-amber-400 font-bold">
                         {{ $activeCyclesCount }} Active {{ Str::plural('Cycle', $activeCyclesCount) }}
                     </span>
+                    @can('njangi.manage')
                     <a href="{{ route('njangi-cycles.index') }}" class="no-print text-zinc-400 group-hover:text-brand-primary transition-colors flex items-center gap-1">
                         <span>Rounds</span>
                         <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                     </a>
+                    @endcan
                 </div>
             </div>
         @endif
@@ -460,10 +468,12 @@
                 <span class="text-rose-600 dark:text-rose-400 font-bold">
                     ${{ number_format($savingsDepositsThisMonth, 0) }} Nkap • ${{ number_format($contributionsThisMonth, 0) }} Njangi
                 </span>
+                @can('savings.manage')
                 <a href="{{ route('savings.index') }}" class="no-print text-zinc-400 group-hover:text-brand-primary transition-colors flex items-center gap-1">
                     <span>Inflows</span>
                     <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                 </a>
+                @endcan
             </div>
         </div>
 
@@ -493,10 +503,12 @@
                 <span class="text-cyan-600 dark:text-cyan-400 font-bold">
                     Combined Njangi & Nkap Pool
                 </span>
+                @can('savings.manage')
                 <a href="{{ route('savings.index') }}" class="no-print text-zinc-400 group-hover:text-brand-primary transition-colors flex items-center gap-1">
                     <span>Treasury</span>
                     <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                 </a>
+                @endcan
             </div>
         </div>
     </div>
@@ -1155,10 +1167,12 @@
                                     </span>
                                 </td>
                                 <td class="py-3 px-3 text-right">
+                                    @can('loans.manage')
                                     <a href="{{ route('loans.index') }}" class="text-brand-primary font-bold hover:underline inline-flex items-center gap-1">
                                         <span>Desk</span>
                                         <i data-lucide="arrow-right" class="w-3 h-3"></i>
                                     </a>
+                                    @endcan
                                 </td>
                             </tr>
                         @empty
@@ -1207,10 +1221,12 @@
                                     </span>
                                 </td>
                                 <td class="py-3 px-3 text-right">
+                                    @can('savings.manage')
                                     <a href="{{ route('savings.requests') }}" class="text-brand-primary font-bold hover:underline inline-flex items-center gap-1">
                                         <span>Review</span>
                                         <i data-lucide="arrow-right" class="w-3 h-3"></i>
                                     </a>
+                                    @endcan
                                 </td>
                             </tr>
                         @empty

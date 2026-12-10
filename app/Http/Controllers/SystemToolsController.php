@@ -11,7 +11,7 @@ class SystemToolsController extends Controller
     protected function authorizeAdmin(): void
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('tools.manage'))) {
+        if (!$user || !$user->can('tools.manage')) {
             abort(403, 'Not Permitted — You do not have access to this feature.');
         }
     }

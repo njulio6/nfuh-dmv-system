@@ -20,6 +20,7 @@ class Member extends Model
         'rank_id',
         'status',
         'address',
+        'photo',
         'state_code',
         'join_date',
         'next_of_kin_name',

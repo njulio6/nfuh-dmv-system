@@ -91,7 +91,7 @@
             </div>
 
             @php
-                $canWithdraw = auth()->user()?->hasRole('admin') || auth()->user()?->can('savings.withdraw_request');
+                $canWithdraw = true;
             @endphp
             <!-- Request Withdrawal Button -->
             @if($canWithdraw)

@@ -811,25 +811,29 @@
             ? collect(explode(' ', $authUser->name))->map(fn($n) => mb_substr($n, 0, 1))->take(2)->join('') 
             : 'US';
 
-        $canSettings = $authUser && ($authUser->hasRole('admin') || $authUser->can('settings.manage'));
-        $canRoles = $authUser && ($authUser->hasRole('admin') || $authUser->can('roles.manage'));
-        $canTools = $authUser && ($authUser->hasRole('admin') || $authUser->can('tools.manage'));
-        $canAttendanceDesk = $authUser && ($authUser->hasRole('admin') || $authUser->can('attendance.mark'));
+        $canSettings = $authUser && $authUser->can('settings.manage');
+        $canRoles = $authUser && $authUser->can('roles.manage');
+        $canTools = $authUser && $authUser->can('tools.manage');
         $canAdministration = $canSettings || $canRoles || $canTools;
 
-        $isOfficerUser = false;
-        if ($authUser) {
-            if (!$member) {
-                $isOfficerUser = true;
-            } else {
-                $adminRoles = ['Secretary', 'Treasurer', 'Financial Secretary', 'Loan Officer', 'Lead Nformi', 'Loan Committee', 'General Secretary'];
-                $hasLegacyRole = $member->roles()->whereIn('name', $adminRoles)->exists();
-                $hasSpatieRole = method_exists($authUser, 'hasAnyRole') && $authUser->hasAnyRole(['admin', 'Treasurer', 'Financial Secretary', 'Loan Committee', 'General Secretary']);
-                $isOfficerUser = $hasLegacyRole || $hasSpatieRole || $canAdministration;
-            }
-        }
+        $isOfficerUser = $authUser ? $authUser->isOfficer() : false;
         $isAdminUser = $isOfficerUser;
         $isDualRoleUser = ($isOfficerUser && $member !== null);
+
+        // Queue badges computed once for both the desktop sidebar and the mobile drawer
+        $sidebarWithdrawalActionCount = 0;
+        $adminPendingRepayCount = 0;
+        try {
+            if ($authUser && $authUser->can('savings.manage')) {
+                $sidebarWithdrawalActionCount = \App\Models\SavingsWithdrawalRequest::whereIn('status', ['pending', 'approved'])->count();
+            }
+            if ($authUser && $authUser->can('loans.manage') && \Illuminate\Support\Facades\Schema::hasTable('loan_repayment_requests')) {
+                $adminPendingRepayCount = \App\Models\LoanRepaymentRequest::where('status', 'pending')->count();
+            }
+        } catch (\Throwable $e) {
+            $sidebarWithdrawalActionCount = 0;
+            $adminPendingRepayCount = 0;
+        }
 
         // Dynamic Route-based Page Title & Mode
         $routeName = Route::currentRouteName();
@@ -965,6 +969,7 @@
                 </div>
 
                 @if($showOfficerNav)
+                    @can('members.manage')
                     <!-- Group 2: Core Directory -->
                     <div class="relative flex w-full min-w-0 flex-col px-2 py-1">
                         <div 
@@ -997,12 +1002,14 @@
                             </a>
                         </div>
                     </div>
+                    @endcan
 
+                    @can('njangi.manage')
                     <!-- Group 3: Financial & Njangi -->
                     <div class="relative flex w-full min-w-0 flex-col px-2 py-1">
                         <div 
                             class="flex h-8 shrink-0 items-center rounded-[10px] px-2 text-xs font-medium text-zinc-500 dark:text-zinc-400 select-none"
-                            x-show="!sidebarCollapsed && (!searchQuery || 'cycles'.includes(searchQuery.toLowerCase()) || 'audit submissions'.includes(searchQuery.toLowerCase()) || 'ledger'.includes(searchQuery.toLowerCase()) || 'attendance'.includes(searchQuery.toLowerCase()))"
+                            x-show="!sidebarCollapsed && (!searchQuery || 'cycles'.includes(searchQuery.toLowerCase()) || 'audit submissions'.includes(searchQuery.toLowerCase()) || 'ledger'.includes(searchQuery.toLowerCase()))"
                         >
                             Njangi
                         </div>
@@ -1042,8 +1049,19 @@
                                 <i data-lucide="wallet" class="w-4 h-4 shrink-0 transition-colors {{ Route::is('njangi-contributions.*') ? 'sidebar-text-primary' : 'sidebar-text-secondary group-hover:sidebar-text-primary' }}"></i>
                                 <span x-show="!sidebarCollapsed" class="truncate">Ledger</span>
                             </a>
+                        </div>
+                    </div>
+                    @endcan
 
-                            @if($canAttendanceDesk)
+                    @can('attendance.manage')
+                    <div class="relative flex w-full min-w-0 flex-col px-2 py-1">
+                        <div 
+                            class="flex h-8 shrink-0 items-center rounded-[10px] px-2 text-xs font-medium text-zinc-500 dark:text-zinc-400 select-none"
+                            x-show="!sidebarCollapsed && (!searchQuery || 'attendance'.includes(searchQuery.toLowerCase()))"
+                        >
+                            Attendance
+                        </div>
+                        <div class="flex w-full min-w-0 flex-col gap-1">
                             <!-- Attendance Desk -->
                             <a 
                                 href="{{ route('attendance.desk') }}" 
@@ -1055,10 +1073,11 @@
                                 <i data-lucide="clipboard-check" class="w-4 h-4 shrink-0 transition-colors {{ Route::is('attendance.*') ? 'sidebar-text-primary' : 'sidebar-text-secondary group-hover:sidebar-text-primary' }}"></i>
                                 <span x-show="!sidebarCollapsed" class="truncate">Attendance Desk</span>
                             </a>
-                            @endif
                         </div>
                     </div>
+                    @endcan
 
+                    @can('savings.manage')
                     <!-- Group: Savings (Admin) -->
                     <div class="relative flex w-full min-w-0 flex-col px-2 py-1">
                         <div 
@@ -1091,21 +1110,6 @@
                                 <span x-show="!sidebarCollapsed" class="truncate">Deposit Requests</span>
                             </a>
                             <!-- Withdrawal Requests -->
-                            @php
-                                // Badge counts only the withdrawal work this user is permitted to act on
-                                $sidebarWithdrawalActionCount = 0;
-                                try {
-                                    $sbIsAdmin = $authUser && $authUser->hasRole('admin');
-                                    if ($authUser && ($sbIsAdmin || $authUser->can('savings.approve_withdrawal'))) {
-                                        $sidebarWithdrawalActionCount += \App\Models\SavingsWithdrawalRequest::where('status', 'pending')->count();
-                                    }
-                                    if ($authUser && ($sbIsAdmin || $authUser->can('savings.disburse_withdrawal'))) {
-                                        $sidebarWithdrawalActionCount += \App\Models\SavingsWithdrawalRequest::where('status', 'approved')->count();
-                                    }
-                                } catch (\Throwable $e) {
-                                    $sidebarWithdrawalActionCount = 0;
-                                }
-                            @endphp
                             <a
                                 href="{{ route('savings.withdrawal-requests') }}"
                                 class="group flex items-center gap-2 overflow-hidden rounded-[10px] text-sm outline-none transition-all duration-200 relative select-none cursor-pointer {{ Route::is('savings.withdrawal-requests') ? 'bg-zinc-100 dark:bg-zinc-800 sidebar-text-primary font-medium' : 'sidebar-text-secondary hover:sidebar-text-primary hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}"
@@ -1134,7 +1138,9 @@
                             </a>
                         </div>
                     </div>
+                    @endcan
 
+                    @can('loans.manage')
                     <!-- Group: Loans (Admin) -->
                     <div class="relative flex w-full min-w-0 flex-col px-2 py-1">
                         <div 
@@ -1167,16 +1173,6 @@
                                 <span x-show="!sidebarCollapsed" class="truncate">Sub Statuses</span>
                             </a>
                             <!-- Repay Requests -->
-                            @php
-                                $adminPendingRepayCount = 0;
-                                try {
-                                    if (\Illuminate\Support\Facades\Schema::hasTable('loan_repayment_requests')) {
-                                        $adminPendingRepayCount = \App\Models\LoanRepaymentRequest::where('status', 'pending')->count();
-                                    }
-                                } catch (\Throwable $e) {
-                                    $adminPendingRepayCount = 0;
-                                }
-                            @endphp
                             <a 
                                 href="{{ route('loans.repayment-requests') }}" 
                                 class="group flex items-center gap-2 overflow-hidden rounded-[10px] text-sm outline-none transition-all duration-200 relative select-none cursor-pointer {{ Route::is('loans.repayment-requests') ? 'bg-zinc-100 dark:bg-zinc-800 sidebar-text-primary font-medium' : 'sidebar-text-secondary hover:sidebar-text-primary hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}"
@@ -1194,6 +1190,7 @@
                             </a>
                         </div>
                     </div>
+                    @endcan
 
                     <!-- Group 4: Administration (Hybrid: Role 'admin' OR Module Permission) -->
                     @if($canAdministration)
@@ -1247,7 +1244,6 @@
                     </div>
                     @endif
                 @else
-                    @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('njangi.view_own') || auth()->user()?->can('njangi.submit_payment') || auth()->user()?->can('attendance.view_own') || auth()->user()?->can('attendance.rsvp'))
                     <!-- Group: Njangi (Member) -->
                     <div class="relative flex w-full min-w-0 flex-col px-2 py-1">
                         <div 
@@ -1257,7 +1253,6 @@
                             Njangi
                         </div>
                         <div class="flex w-full min-w-0 flex-col gap-1">
-                            @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('njangi.view_own') || auth()->user()?->can('njangi.submit_payment'))
                             <!-- My Njangi Payment -->
                             <a 
                                 href="{{ route('member.njangi-payments') }}" 
@@ -1269,9 +1264,7 @@
                                 <i data-lucide="credit-card" class="w-4 h-4 shrink-0 transition-colors {{ Route::is('member.njangi-payments') ? 'sidebar-text-primary' : 'sidebar-text-secondary group-hover:sidebar-text-primary' }}"></i>
                                 <span x-show="!sidebarCollapsed" class="truncate">My Njangi Payment</span>
                             </a>
-                            @endif
 
-                            @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('njangi.view_own'))
                             <!-- Njangi Report -->
                             <a 
                                 href="{{ route('member.njangi-report') }}" 
@@ -1283,9 +1276,7 @@
                                 <i data-lucide="file-text" class="w-4 h-4 shrink-0 transition-colors {{ Route::is('member.njangi-report') ? 'sidebar-text-primary' : 'sidebar-text-secondary group-hover:sidebar-text-primary' }}"></i>
                                 <span x-show="!sidebarCollapsed" class="truncate">Njangi Report</span>
                             </a>
-                            @endif
 
-                            @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('attendance.view_own') || auth()->user()?->can('attendance.rsvp'))
                             <!-- Meeting Attendance -->
                             <a 
                                 href="{{ route('member.attendance') }}" 
@@ -1297,11 +1288,9 @@
                                 <i data-lucide="calendar-check" class="w-4 h-4 shrink-0 transition-colors {{ Route::is('member.attendance') ? 'sidebar-text-primary' : 'sidebar-text-secondary group-hover:sidebar-text-primary' }}"></i>
                                 <span x-show="!sidebarCollapsed" class="truncate">Meeting Attendance</span>
                             </a>
-                            @endif
                         </div>
                     </div>
-                    @endif
-                    @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('savings.view_own') || auth()->user()?->can('savings.deposit_request') || auth()->user()?->can('savings.withdraw_request'))
+
                     <!-- Group: Savings (Member) -->
                     <div class="relative flex w-full min-w-0 flex-col px-2 py-1">
                         <div 
@@ -1346,9 +1335,7 @@
                             </a>
                         </div>
                     </div>
-                    @endif
 
-                    @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('loans.view_own') || auth()->user()?->can('loans.apply'))
                     <!-- Group: Loans (Member) -->
                     <div class="relative flex w-full min-w-0 flex-col px-2 py-1">
                         <div 
@@ -1393,7 +1380,6 @@
                             </a>
                         </div>
                     </div>
-                    @endif
                 @endif
             </nav>
 
@@ -1551,33 +1537,24 @@
                         </a>
                     </div>
                     @if(!$showOfficerNav)
-                        @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('njangi.view_own') || auth()->user()?->can('njangi.submit_payment') || auth()->user()?->can('attendance.view_own') || auth()->user()?->can('attendance.rsvp'))
                         <div class="space-y-1">
                             <span class="px-3 text-[11px] font-medium text-slate-400 dark:text-zinc-500 block mb-1.5">Njangi</span>
-                            @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('njangi.view_own') || auth()->user()?->can('njangi.submit_payment'))
                             <a href="{{ route('member.njangi-payments') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('member.njangi-payments') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
                                 <i data-lucide="credit-card" class="w-[18px] h-[18px] shrink-0 pointer-events-none"></i>
                                 <span>My Njangi Payment</span>
                             </a>
-                            @endif
 
-                            @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('njangi.view_own'))
                             <a href="{{ route('member.njangi-report') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('member.njangi-report') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
                                 <i data-lucide="file-text" class="w-[18px] h-[18px] shrink-0 pointer-events-none"></i>
                                 <span>Njangi Report</span>
                             </a>
-                            @endif
 
-                            @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('attendance.view_own') || auth()->user()?->can('attendance.rsvp'))
                             <a href="{{ route('member.attendance') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('member.attendance') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
                                 <i data-lucide="calendar-check" class="w-[18px] h-[18px] shrink-0 pointer-events-none"></i>
                                 <span>Meeting Attendance</span>
                             </a>
-                            @endif
                         </div>
-                        @endif
 
-                        @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('savings.view_own') || auth()->user()?->can('savings.deposit_request') || auth()->user()?->can('savings.withdraw_request'))
                         <div class="space-y-1">
                             <span class="px-3 text-[11px] font-medium text-slate-400 dark:text-zinc-500 block mb-1.5">Savings</span>
                             <a href="{{ route('member.savings') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('member.savings') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
@@ -1593,9 +1570,7 @@
                                 <span>Withdrawals</span>
                             </a>
                         </div>
-                        @endif
 
-                        @if(auth()->user()?->hasRole('admin') || auth()->user()?->can('loans.view_own') || auth()->user()?->can('loans.apply'))
                         <div class="space-y-1">
                             <span class="px-3 text-[11px] font-medium text-slate-400 dark:text-zinc-500 block mb-1.5">Loans</span>
                             <a href="{{ route('member.loans') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('member.loans') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
@@ -1611,10 +1586,10 @@
                                 <span>Repay Requests</span>
                             </a>
                         </div>
-                        @endif
                     @endif
 
                     @if($showOfficerNav)
+                        @can('members.manage')
                         <div class="space-y-1">
                             <span class="px-3 text-[11px] font-medium text-slate-400 dark:text-zinc-500 block mb-1.5">Membership</span>
                             <a href="{{ route('members.index') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('members.*') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
@@ -1626,9 +1601,11 @@
                                 <span>Traditional Titles</span>
                             </a>
                         </div>
+                        @endcan
 
                         {{-- Admin: Njangi flat section (no collapsible, same as desktop) --}}
 
+                        @can('njangi.manage')
                         <div class="space-y-1">
                             <span class="px-3 text-[11px] font-medium text-slate-400 dark:text-zinc-500 block mb-1.5">Njangi</span>
                             <a href="{{ route('njangi-cycles.index') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('njangi-cycles.*') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
@@ -1643,15 +1620,21 @@
                                 <i data-lucide="wallet" class="w-[18px] h-[18px] shrink-0 pointer-events-none"></i>
                                 <span>Ledger</span>
                             </a>
-                            @if($canAttendanceDesk)
+                        </div>
+                        @endcan
+
+                        @can('attendance.manage')
+                        <div class="space-y-1">
+                            <span class="px-3 text-[11px] font-medium text-slate-400 dark:text-zinc-500 block mb-1.5">Attendance</span>
                             <a href="{{ route('attendance.desk') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('attendance.*') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
                                 <i data-lucide="clipboard-check" class="w-[18px] h-[18px] shrink-0 pointer-events-none"></i>
                                 <span>Attendance Desk</span>
                             </a>
-                            @endif
                         </div>
+                        @endcan
 
                         {{-- Admin: Savings flat section --}}
+                        @can('savings.manage')
                         <div class="space-y-1">
                             <span class="px-3 text-[11px] font-medium text-slate-400 dark:text-zinc-500 block mb-1.5">Savings</span>
                             <a href="{{ route('savings.index') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('savings.index') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
@@ -1662,13 +1645,22 @@
                                 <i data-lucide="inbox" class="w-[18px] h-[18px] shrink-0 pointer-events-none"></i>
                                 <span>Deposit Requests</span>
                             </a>
+                            <a href="{{ route('savings.withdrawal-requests') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('savings.withdrawal-requests') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
+                                <i data-lucide="arrow-up-right" class="w-[18px] h-[18px] shrink-0 pointer-events-none"></i>
+                                <span>Withdrawals</span>
+                                @if($sidebarWithdrawalActionCount > 0)
+                                    <span class="ml-auto bg-sky-500/10 dark:bg-sky-500/20 text-sky-700 dark:text-sky-400 text-[10px] font-black px-1.5 py-0.5 rounded-full border border-sky-500/20">{{ $sidebarWithdrawalActionCount }}</span>
+                                @endif
+                            </a>
                             <a href="{{ route('savings.transactions') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('savings.transactions') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
                                 <i data-lucide="history" class="w-[18px] h-[18px] shrink-0 pointer-events-none"></i>
                                 <span>Transactions</span>
                             </a>
                         </div>
+                        @endcan
 
                         {{-- Admin: Loans flat section --}}
+                        @can('loans.manage')
                         <div class="space-y-1">
                             <span class="px-3 text-[11px] font-medium text-slate-400 dark:text-zinc-500 block mb-1.5">Loans</span>
                             <a href="{{ route('loans.index') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('loans.index') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
@@ -1682,8 +1674,12 @@
                             <a href="{{ route('loans.repayment-requests') }}" class="min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium touch-manipulation {{ Route::is('loans.repayment-requests') ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-900 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40' }}">
                                 <i data-lucide="inbox" class="w-[18px] h-[18px] shrink-0 pointer-events-none"></i>
                                 <span>Repay Requests</span>
+                                @if($adminPendingRepayCount > 0)
+                                    <span class="ml-auto bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-[10px] font-black px-1.5 py-0.5 rounded-full border border-amber-500/20">{{ $adminPendingRepayCount }}</span>
+                                @endif
                             </a>
                         </div>
+                        @endcan
 
                         {{-- Admin: Administration flat (Hybrid: Role 'admin' OR Module Permission) --}}
                         @if($canAdministration)

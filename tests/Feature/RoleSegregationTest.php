@@ -28,13 +28,14 @@ test('spatie roles and permissions are correctly seeded and assigned', function 
     expect(Role::where('name', 'General Secretary')->exists())->toBeTrue();
     expect(Role::where('name', 'member')->exists())->toBeTrue();
 
-    $treasurer = Role::findByName('Treasurer');
-    expect($treasurer->hasPermissionTo('loans.disburse'))->toBeTrue();
-    expect($treasurer->hasPermissionTo('loans.approve'))->toBeFalse();
-
-    $committee = Role::findByName('Loan Committee');
-    expect($committee->hasPermissionTo('loans.approve'))->toBeTrue();
-    expect($committee->hasPermissionTo('loans.disburse'))->toBeFalse();
+    // One permission per module: the old role-level approve/disburse split is
+    // gone. Dual control is now record-level (an officer cannot act on their own request).
+    expect(Role::findByName('admin')->hasPermissionTo('loans.manage'))->toBeTrue();
+    expect(Role::findByName('admin')->hasPermissionTo('members.manage'))->toBeTrue();
+    expect(Role::findByName('Treasurer')->hasPermissionTo('loans.manage'))->toBeTrue();
+    expect(Role::findByName('Loan Committee')->hasPermissionTo('loans.manage'))->toBeTrue();
+    expect(Role::findByName('Financial Secretary')->hasPermissionTo('savings.manage'))->toBeTrue();
+    expect(Role::findByName('member')->permissions()->count())->toBe(0);
 });
 
 test('admin can view and update permissions assigned to roles', function () {
@@ -50,11 +51,11 @@ test('admin can view and update permissions assigned to roles', function () {
 
     $treasurer = Role::findByName('Treasurer');
     $updateResponse = $this->actingAs($admin)->put(route('admin.roles.update-permissions', $treasurer->id), [
-        'permissions' => ['loans.disburse', 'savings.view_all'],
+        'permissions' => ['loans.manage', 'reports.view'],
     ]);
     $updateResponse->assertRedirect();
     $updateResponse->assertSessionHas('success');
-    expect($treasurer->fresh()->hasPermissionTo('loans.disburse'))->toBeTrue();
+    expect($treasurer->fresh()->hasPermissionTo('loans.manage'))->toBeTrue();
 });
 
 test('compliance engine detects conflicting roles (Loan Committee + Treasurer) and generates advisory warning', function () {
@@ -103,7 +104,7 @@ test('admin can acknowledge warning and proceed with assignment if authorized', 
     expect($targetUser->fresh()->hasRole('Loan Committee'))->toBeTrue();
 });
 
-test('user with Loan Committee role can approve loans but is forbidden from disbursing them (403)', function () {
+test('user with Loan Committee role can approve and disburse loans under loans.manage', function () {
     Storage::fake('public');
     $org = Organization::create(['name' => 'Org 1']);
 
@@ -139,17 +140,18 @@ test('user with Loan Committee role can approve loans but is forbidden from disb
     $approveResponse->assertRedirect();
     expect($loan->fresh()->status)->toBe('approved');
 
-    // Committee attempts disbursement -> Must be blocked (403 Forbidden)!
+    // Same loans.manage holder may also disburse (dual control is record-level only).
     $disburseResponse = $this->actingAs($committeeUser)->post(route('loans.disburse', $loan->id), [
         'disbursement_method' => 'bank_transfer',
         'disbursement_destination' => 'Chase Bank checking ending in 1234',
         'disbursement_date' => now()->toDateString(),
         'disbursement_proof' => UploadedFile::fake()->create('proof.pdf', 100),
     ]);
-    $disburseResponse->assertStatus(403);
+    $disburseResponse->assertRedirect();
+    expect($loan->fresh()->status)->toBe('active');
 });
 
-test('user with Treasurer role can disburse loans and withdrawals but is forbidden from approving committee loans (403)', function () {
+test('user with Treasurer role can approve and disburse loans under loans.manage', function () {
     Storage::fake('public');
     $org = Organization::create(['name' => 'Org 1']);
 
@@ -176,16 +178,14 @@ test('user with Treasurer role can disburse loans and withdrawals but is forbidd
         'status' => 'pending_committee',
     ]);
 
-    // Treasurer attempts to approve loan -> Must be blocked (403 Forbidden)!
+    // Treasurer holds loans.manage so approval is now permitted.
     $approveResponse = $this->actingAs($treasurerUser)->post(route('loans.approve', $loan->id), [
-        'notes' => 'Treasurer self-approval',
+        'notes' => 'Approved by treasurer',
         'interest_rate' => 5.0,
         'interest_type' => 'flat',
     ]);
-    $approveResponse->assertStatus(403);
-
-    // Transition loan to approved by an admin
-    $loan->update(['status' => 'approved', 'interest_rate' => 5.0, 'interest_type' => 'flat']);
+    $approveResponse->assertRedirect();
+    expect($loan->fresh()->status)->toBe('approved');
 
     // Treasurer disburses loan -> Should succeed!
     $disburseResponse = $this->actingAs($treasurerUser)->post(route('loans.disburse', $loan->id), [
@@ -199,7 +199,7 @@ test('user with Treasurer role can disburse loans and withdrawals but is forbidd
     expect($loan->fresh()->disbursed_by_user_id)->toBe($treasurerUser->id);
 });
 
-test('user with Financial Secretary role can record deposits but cannot execute disbursements (403)', function () {
+test('user with Financial Secretary role can disburse savings withdrawals under savings.manage', function () {
     Storage::fake('public');
     $org = Organization::create(['name' => 'Org 1']);
 
@@ -229,14 +229,14 @@ test('user with Financial Secretary role can record deposits but cannot execute 
         'status' => 'approved',
     ]);
 
-    // Financial Secretary attempts payout disbursement -> Must be blocked (403 Forbidden)!
+    // Financial Secretary holds savings.manage so payout disbursement is permitted.
     $response = $this->actingAs($finSecUser)->post(route('savings.withdrawal-requests.disburse', $withdrawal->id), [
         'disbursement_method' => 'zelle',
         'disbursement_destination' => 'test@zelle.com',
         'disbursement_date' => now()->toDateString(),
         'disbursement_proof' => UploadedFile::fake()->create('proof.png', 50),
     ]);
-    $response->assertStatus(403);
+    $response->assertRedirect();
 });
 
 test('regular member cannot access any admin or committee routes', function () {
@@ -310,29 +310,29 @@ test('unauthorized user cannot reject withdrawal requests (403)', function () {
     $response->assertStatus(403);
 });
 
-test('admin can safely synchronize default roles and permissions without wiping custom permissions or user assignments', function () {
+test('syncing defaults resets baseline role grants but preserves custom user role assignments', function () {
     $admin = User::factory()->create();
     $admin->assignRole('admin');
 
-    // Create a user with a customized role assignment
+    // A user is assigned the Treasurer role
     $user = User::factory()->create();
     $user->assignRole('Treasurer');
 
-    // Customize the Treasurer role (remove a permission to test preservation)
+    // Customize the Treasurer role by removing a baseline grant
     $treasurer = Role::findByName('Treasurer');
-    $treasurer->revokePermissionTo('loans.disburse');
-    expect($treasurer->hasPermissionTo('loans.disburse'))->toBeFalse();
+    $treasurer->revokePermissionTo('loans.manage');
+    expect($treasurer->hasPermissionTo('loans.manage'))->toBeFalse();
 
     // Trigger sync
     $response = $this->actingAs($admin)->post(route('admin.roles.sync-defaults'));
     $response->assertRedirect(route('admin.roles.index', ['tab' => 'matrix']));
     $response->assertSessionHas('success');
 
-    // Verify user assignment was NOT lost
+    // User->role assignment is preserved
     expect($user->fresh()->hasRole('Treasurer'))->toBeTrue();
 
-    // Verify custom permission revocation was NOT overwritten
-    expect($treasurer->fresh()->hasPermissionTo('loans.disburse'))->toBeFalse();
+    // Baseline role grants are reset back to the standard module matrix
+    expect($treasurer->fresh()->hasPermissionTo('loans.manage'))->toBeTrue();
 });
 
 test('syncing multiple times is completely idempotent and safe', function () {
@@ -662,7 +662,7 @@ test('dual-role user can switch portal view mode between officer and member', fu
     expect(session('portal_mode'))->toBe('officer');
 });
 
-test('member cannot apply for loans if loans.apply permission is revoked', function () {
+test('approved member can apply for loans with inborn self-service and no permissions', function () {
     $user = User::factory()->create();
     $user->assignRole('member');
 
@@ -680,28 +680,9 @@ test('member cannot apply for loans if loans.apply permission is revoked', funct
         'transaction_date' => now()->toDateString(),
     ]);
 
-    // Ensure member role initially has loans.apply
-    $memberRole = Role::findByName('member');
-    expect($user->can('loans.apply'))->toBeTrue();
-
-    // Revoke loans.apply from member role
-    $memberRole->revokePermissionTo('loans.apply');
-    app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
-    expect($user->fresh()->can('loans.apply'))->toBeFalse();
-
-    // Try applying for loan -> should be 403 Forbidden
-    $response = $this->actingAs($user)->post(route('member.loans.request'), [
-        'amount' => 500,
-        'duration_months' => 6,
-        'purpose' => 'Test business loan',
-        'repayment_frequency' => 'monthly',
-    ]);
-    $response->assertStatus(403);
-
-    // Now re-grant loans.apply permission
-    $memberRole->givePermissionTo('loans.apply');
-    app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
-    expect($user->fresh()->can('loans.apply'))->toBeTrue();
+    // The old loans.apply permission no longer exists; self-service is inborn.
+    expect(\Spatie\Permission\Models\Permission::where('name', 'loans.apply')->exists())->toBeFalse();
+    expect($user->can('loans.manage'))->toBeFalse();
 
     // Create a guarantor member
     $guarantor = createTestMember(null, ['participates_in_savings' => true]);
@@ -719,14 +700,12 @@ test('member cannot apply for loans if loans.apply permission is revoked', funct
     expect(LoanRequest::where('member_id', $member->id)->exists())->toBeTrue();
 });
 
-test('member cannot submit savings deposit if savings.deposit_request is revoked', function () {
+test('member submits a savings deposit through inborn self-service without any permission', function () {
     $user = User::factory()->create();
     $user->assignRole('member');
     $member = createTestMember($user);
 
-    $memberRole = Role::findByName('member');
-    $memberRole->revokePermissionTo('savings.deposit_request');
-    app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+    expect($user->can('savings.manage'))->toBeFalse();
 
     Storage::fake('public');
     $file = UploadedFile::fake()->image('receipt.jpg');
@@ -737,10 +716,10 @@ test('member cannot submit savings deposit if savings.deposit_request is revoked
         'receipt' => $file,
         'notes' => 'Monthly deposit',
     ]);
-    $response->assertStatus(403);
+    $response->assertRedirect();
 });
 
-test('member cannot submit savings withdrawal if savings.withdraw_request is revoked', function () {
+test('member submits a savings withdrawal through inborn self-service without any permission', function () {
     $user = User::factory()->create();
     $user->assignRole('member');
     $member = createTestMember($user);
@@ -757,9 +736,7 @@ test('member cannot submit savings withdrawal if savings.withdraw_request is rev
         'transaction_date' => now()->toDateString(),
     ]);
 
-    $memberRole = Role::findByName('member');
-    $memberRole->revokePermissionTo('savings.withdraw_request');
-    app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+    expect($user->can('savings.manage'))->toBeFalse();
 
     $response = $this->actingAs($user)->post(route('member.savings.withdraw'), [
         'gross_amount' => 100,
@@ -767,10 +744,10 @@ test('member cannot submit savings withdrawal if savings.withdraw_request is rev
         'zelle_name' => 'John Doe',
         'zelle_contact' => 'john@example.com',
     ]);
-    $response->assertStatus(403);
+    $response->assertRedirect();
 });
 
-test('member cannot submit njangi payment if njangi.submit_payment is revoked', function () {
+test('member submits a njangi payment through inborn self-service without any permission', function () {
     $user = User::factory()->create();
     $user->assignRole('member');
     $member = createTestMember($user);
@@ -791,9 +768,7 @@ test('member cannot submit njangi payment if njangi.submit_payment is revoked', 
         'status' => 'open',
     ]);
 
-    $memberRole = Role::findByName('member');
-    $memberRole->revokePermissionTo('njangi.submit_payment');
-    app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+    expect($user->can('njangi.manage'))->toBeFalse();
 
     Storage::fake('public');
     $file = UploadedFile::fake()->image('payment.jpg');
@@ -804,55 +779,37 @@ test('member cannot submit njangi payment if njangi.submit_payment is revoked', 
         'is_attending' => 1,
         'screenshot' => $file,
     ]);
-    $response->assertStatus(403);
+    $response->assertRedirect();
 });
 
-test('user without member role has full general member portal access by default', function () {
+test('user without member role is not an officer and holds no module permissions', function () {
     $user = User::factory()->create();
     // Do NOT assign any roles!
     expect($user->roles()->count())->toBe(0);
 
-    // General self-service permissions should all be granted automatically
-    expect($user->can('loans.apply'))->toBeTrue();
-    expect($user->can('loans.view_own'))->toBeTrue();
-    expect($user->can('savings.deposit_request'))->toBeTrue();
-    expect($user->can('savings.withdraw_request'))->toBeTrue();
-    expect($user->can('savings.view_own'))->toBeTrue();
-    expect($user->can('njangi.submit_payment'))->toBeTrue();
-    expect($user->can('njangi.view_own'))->toBeTrue();
-    expect($user->can('attendance.rsvp'))->toBeTrue();
-    expect($user->can('attendance.view_own'))->toBeTrue();
+    // Self-service is inborn (route-level), so no permission should exist for it.
+    expect(\Spatie\Permission\Models\Permission::where('name', 'loans.apply')->exists())->toBeFalse();
 
-    // Administrative permissions should NOT be granted
-    expect($user->can('roles.manage'))->toBeFalse();
-    expect($user->can('settings.manage'))->toBeFalse();
-    expect($user->can('tools.manage'))->toBeFalse();
-    expect($user->can('members.manage'))->toBeFalse();
-    expect($user->can('loans.approve'))->toBeFalse();
-    expect($user->can('loans.disburse'))->toBeFalse();
-    expect($user->can('savings.record_deposit'))->toBeFalse();
-    expect($user->can('attendance.clear_records'))->toBeFalse();
+    // No officer / administrative permissions are granted
+    foreach (\App\Models\User::OFFICER_PERMISSIONS as $permission) {
+        expect($user->can($permission))->toBeFalse();
+    }
+
+    // And the derived officer flag is false
+    expect($user->isOfficer())->toBeFalse();
 });
 
-test('assigning member role allows admin to enforce specific restrictions on that user', function () {
+test('member role grants no officer permissions since self-service is inborn', function () {
     $user = User::factory()->create();
     $member = createTestMember($user);
 
-    // Without member role, user can apply for loans
-    expect($user->can('loans.apply'))->toBeTrue();
-
-    // Admin explicitly assigns 'member' role to apply restrictions
+    // Assigning the 'member' role adds no module permissions
     $user->assignRole('member');
     app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
-    // Remove loans.apply from member role
-    $memberRole = Role::findByName('member');
-    $memberRole->revokePermissionTo('loans.apply');
-    app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
-
-    // Now the user with 'member' role is restricted from applying for loans!
-    expect($user->fresh()->can('loans.apply'))->toBeFalse();
-    expect($user->fresh()->can('savings.deposit_request'))->toBeTrue(); // other permissions still work
+    expect($user->fresh()->isOfficer())->toBeFalse();
+    expect($user->fresh()->can('loans.manage'))->toBeFalse();
+    expect($user->fresh()->can('savings.manage'))->toBeFalse();
 });
 
 test('member role matrix tab only renders realistic member permissions and hides administrative permissions', function () {
@@ -862,15 +819,15 @@ test('member role matrix tab only renders realistic member permissions and hides
     $response = $this->actingAs($admin)->get(route('admin.roles.index', ['tab' => 'matrix', 'role' => 'member']));
     $response->assertStatus(200);
 
-    // Realistic self-service permissions are present
-    $response->assertSee('Apply for Loans');
-    $response->assertSee('Deposit Request');
-    $response->assertSee('Submit Payment');
-    $response->assertSee('Submit RSVP');
+    // The module permissions render with their human labels
+    $response->assertSee('Manage Loans');
+    $response->assertSee('Manage Members');
+    $response->assertSee('Manage Savings');
+    $response->assertSee('View Reports');
 
-    // Member policy banner is displayed
-    $response->assertSee('Member Role Access', false);
-    $response->assertSee('all general members have full self-service portal access');
+    // Self-service policy banner is displayed
+    $response->assertSee('Role Permission Matrix', false);
+    $response->assertSee('Every approved member gets full self-service portal access');
 });
 
 test('traditional title and assigned officer roles are displayed separately on member profile and directory', function () {
@@ -914,4 +871,131 @@ test('traditional title and assigned officer roles are displayed separately on m
     $indexResponse->assertSee('Officer Roles');
     $indexResponse->assertSee('HRH');
     $indexResponse->assertSee('Treasurer');
+});
+
+test('a custom role built on the roles screen drives module access without code changes', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+
+    // 1. Create the Auditor role and grant it exactly one module permission
+    $this->actingAs($admin)->post(route('admin.roles.store'), ['name' => 'Auditor'])->assertRedirect();
+    $auditor = Role::where('name', 'Auditor')->firstOrFail();
+    expect($auditor->permissions()->count())->toBe(0);
+
+    $this->actingAs($admin)->put(route('admin.roles.update-permissions', $auditor->id), [
+        'permissions' => ['reports.view'],
+    ])->assertRedirect();
+
+    // 2. Hand it to a normal member account
+    $auditorUser = User::factory()->create();
+    $auditorUser->assignRole('Auditor');
+    createTestMember($auditorUser);
+
+    expect($auditorUser->fresh()->isOfficer())->toBeTrue();
+
+    // 3. Officer mode opens, org-wide reports are readable, every other module is closed
+    $this->actingAs($auditorUser)->get(route('dashboard'))->assertStatus(200);
+    $this->actingAs($auditorUser)->get(route('reports.export.loans'))->assertStatus(200);
+
+    foreach (['members.index', 'njangi-cycles.index', 'savings.index', 'loans.index', 'attendance.desk', 'settings.edit', 'admin.tools', 'admin.roles.index'] as $routeName) {
+        $this->actingAs($auditorUser)->get(route($routeName))->assertStatus(403);
+    }
+
+    // 4. Self-service tabs stay available to officers regardless of granted permissions
+    $this->actingAs($auditorUser)->get(route('member.savings'))->assertStatus(200);
+
+    // 5. Widening the role unlocks the module immediately, nothing else changes
+    $this->actingAs($admin)->put(route('admin.roles.update-permissions', $auditor->id), [
+        'permissions' => ['reports.view', 'members.manage'],
+    ])->assertRedirect();
+
+    $reloaded = $auditorUser->fresh();
+    $this->actingAs($reloaded)->get(route('members.index'))->assertStatus(200);
+    $this->actingAs($reloaded)->get(route('loans.index'))->assertStatus(403);
+});
+
+test('roles cannot be created or deleted without roles.manage, and protected roles survive', function () {
+    $officer = User::factory()->create();
+    $officer->assignRole('Treasurer'); // has no roles.manage
+
+    $this->actingAs($officer)->post(route('admin.roles.store'), ['name' => 'Sneaky'])->assertStatus(403);
+    expect(Role::where('name', 'Sneaky')->exists())->toBeFalse();
+
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+
+    // Duplicate and blank names are rejected
+    $this->actingAs($admin)->post(route('admin.roles.store'), ['name' => 'Treasurer'])->assertSessionHasErrors('name');
+    $this->actingAs($admin)->post(route('admin.roles.store'), ['name' => ''])->assertSessionHasErrors('name');
+
+    // System roles cannot be removed
+    $this->actingAs($admin)->delete(route('admin.roles.destroy', Role::findByName('admin')->id))->assertSessionHas('error');
+    expect(Role::where('name', 'admin')->exists())->toBeTrue();
+
+    // A custom role that is still assigned to somebody cannot be removed
+    $this->actingAs($admin)->post(route('admin.roles.store'), ['name' => 'Temp Auditor'])->assertRedirect();
+    $temp = Role::findByName('Temp Auditor');
+    $tempUser = User::factory()->create();
+    $tempUser->assignRole('Temp Auditor');
+
+    $this->actingAs($admin)->delete(route('admin.roles.destroy', $temp->id))->assertSessionHas('error');
+    expect(Role::where('name', 'Temp Auditor')->exists())->toBeTrue();
+
+    // Once unassigned it deletes cleanly
+    $tempUser->syncRoles(['member']);
+    $this->actingAs($admin)->delete(route('admin.roles.destroy', $temp->id))->assertSessionHas('success');
+    expect(Role::where('name', 'Temp Auditor')->exists())->toBeFalse();
+});
+
+test('officer navigation and dashboard links only expose modules the role can manage', function () {
+    $officerRoutes = [
+        'members.index',
+        'titles.index',
+        'njangi-cycles.index',
+        'njangi-submissions.index',
+        'njangi-contributions.index',
+        'attendance.desk',
+        'savings.index',
+        'savings.requests',
+        'savings.withdrawal-requests',
+        'savings.transactions',
+        'loans.index',
+        'loans.sub-statuses',
+        'loans.repayment-requests',
+        'settings.edit',
+        'admin.roles.index',
+        'admin.tools',
+    ];
+
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+
+    $adminView = $this->actingAs($admin)->get(route('dashboard'));
+    $adminView->assertStatus(200);
+    foreach ($officerRoutes as $routeName) {
+        $adminView->assertSee(route($routeName), false);
+    }
+
+    // A reports-only officer must not be offered links that would only 403
+    $auditor = Role::create(['name' => 'Auditor', 'guard_name' => 'web']);
+    $auditor->syncPermissions(['reports.view']);
+
+    $auditorUser = User::factory()->create();
+    $auditorUser->assignRole('Auditor');
+
+    $auditorView = $this->actingAs($auditorUser)->get(route('dashboard'));
+    $auditorView->assertStatus(200);
+    $auditorView->assertSee(route('dashboard'), false);
+    foreach ($officerRoutes as $routeName) {
+        $auditorView->assertDontSee(route($routeName), false);
+    }
+
+    // Granting the module makes the link appear without any code change
+    $this->actingAs($admin)->put(route('admin.roles.update-permissions', $auditor->id), [
+        'permissions' => ['reports.view', 'savings.manage'],
+    ])->assertRedirect();
+
+    $widened = $this->actingAs($auditorUser->fresh())->get(route('dashboard'));
+    $widened->assertSee(route('savings.index'), false);
+    $widened->assertDontSee(route('loans.index'), false);
 });

@@ -131,7 +131,7 @@ class LoanController extends Controller
     public function approve(Request $request, LoanRequest $loan)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('loans.approve'))) {
+        if (!$user || !$user->can('loans.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to approve loans.');
         }
 
@@ -172,7 +172,7 @@ class LoanController extends Controller
     public function disburse(Request $request, LoanRequest $loan)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('loans.disburse'))) {
+        if (!$user || !$user->can('loans.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to disburse loan funds.');
         }
 
@@ -236,7 +236,7 @@ class LoanController extends Controller
     public function reject(Request $request, LoanRequest $loan)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('loans.reject') && !$user->can('loans.approve'))) {
+        if (!$user || !$user->can('loans.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to reject loans.');
         }
 
@@ -314,10 +314,6 @@ class LoanController extends Controller
             return redirect()->route('login');
         }
 
-        if (!$user->hasRole('admin') && !$user->can('loans.view_own') && !$user->can('loans.apply')) {
-            abort(403, 'Unauthorized action. You do not have permission to view loans.');
-        }
-
         $member = MemberResolver::fromUser($user);
         if (!$member) {
             abort(403, 'Unauthorized action. User profile is not linked to a member record.');
@@ -364,10 +360,6 @@ class LoanController extends Controller
         $user = Auth::user();
         if (!$user) {
             return redirect()->route('login');
-        }
-
-        if (!$user->hasRole('admin') && !$user->can('loans.view_own') && !$user->can('loans.apply')) {
-            abort(403, 'Unauthorized action. You do not have permission to view loan applications.');
         }
 
         $member = MemberResolver::fromUser($user);
@@ -442,10 +434,6 @@ class LoanController extends Controller
         $user = Auth::user();
         if (!$user) {
             return redirect()->route('login');
-        }
-
-        if (!$user->hasRole('admin') && !$user->can('loans.apply')) {
-            abort(403, 'Unauthorized action. You do not have permission to apply for loans.');
         }
 
         $member = MemberResolver::fromUser($user);
@@ -605,10 +593,6 @@ class LoanController extends Controller
             return redirect()->route('login');
         }
 
-        if (!$user->hasRole('admin') && !$user->can('loans.view_own')) {
-            abort(403, 'Unauthorized action. You do not have permission to view loan statements.');
-        }
-
         $member = MemberResolver::fromUser($user);
         if (!$member) {
             abort(403, 'Unauthorized action. User profile is not linked to a member record.');
@@ -648,7 +632,7 @@ class LoanController extends Controller
     public function storeSubStatus(Request $request)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('loans.manage_sub_statuses') && !$user->can('settings.manage'))) {
+        if (!$user || !$user->can('loans.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to manage loan sub-statuses.');
         }
 
@@ -693,7 +677,7 @@ class LoanController extends Controller
     public function updateSubStatusDefinition(Request $request, LoanSubStatus $subStatus)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('loans.manage_sub_statuses') && !$user->can('settings.manage'))) {
+        if (!$user || !$user->can('loans.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to manage loan sub-statuses.');
         }
 
@@ -716,7 +700,7 @@ class LoanController extends Controller
     public function destroySubStatus(LoanSubStatus $subStatus)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('loans.manage_sub_statuses') && !$user->can('settings.manage'))) {
+        if (!$user || !$user->can('loans.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to manage loan sub-statuses.');
         }
 
@@ -730,7 +714,7 @@ class LoanController extends Controller
     public function markAsDefaulted(LoanRequest $loan)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('loans.manage_sub_statuses') && !$user->can('settings.manage'))) {
+        if (!$user || !$user->can('loans.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to mark loans as defaulted.');
         }
 
@@ -751,7 +735,7 @@ class LoanController extends Controller
     public function markAsActive(LoanRequest $loan)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('loans.manage_sub_statuses') && !$user->can('settings.manage'))) {
+        if (!$user || !$user->can('loans.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to restore defaulted loans.');
         }
 
@@ -774,10 +758,6 @@ class LoanController extends Controller
         $user = Auth::user();
         if (!$user) {
             return redirect()->route('login');
-        }
-
-        if (!$user->hasRole('admin') && !$user->can('loans.view_own')) {
-            abort(403, 'Unauthorized action. You do not have permission to submit repayment requests.');
         }
 
         $member = MemberResolver::fromUser($user);
@@ -837,10 +817,6 @@ class LoanController extends Controller
         $user = Auth::user();
         if (!$user) {
             return redirect()->route('login');
-        }
-
-        if (!$user->hasRole('admin') && !$user->can('loans.view_own')) {
-            abort(403, 'Unauthorized action. You do not have permission to view repayment requests.');
         }
 
         $member = MemberResolver::fromUser($user);

@@ -98,7 +98,9 @@ test('global admin (user with admin role) can access beneficiaries page', functi
     $response->assertViewIs('njangi.sessions.beneficiaries');
 });
 
-test('admin member (with Treasurer role) can access beneficiaries page', function () {
+test('officer holding njangi.manage can access beneficiaries page, legacy member role alone cannot', function () {
+    (new \Database\Seeders\RolesAndPermissionsSeeder())->run();
+
     $user = User::factory()->create();
     $member = Member::create([
         'organization_id' => $this->org->id,
@@ -109,8 +111,8 @@ test('admin member (with Treasurer role) can access beneficiaries page', functio
         'phone' => '1234567891',
     ]);
 
-    $role = MemberRole::firstOrCreate(['name' => 'Treasurer']);
-    $member->roles()->sync([$role->id]);
+    // Treasurer is granted njangi.manage by the default module matrix
+    $user->assignRole('Treasurer');
 
     $cycle = NjangiCycle::create([
         'organization_id' => $this->org->id,
@@ -129,6 +131,23 @@ test('admin member (with Treasurer role) can access beneficiaries page', functio
 
     $response = $this->actingAs($user)->get("/njangi-sessions/{$session->id}/beneficiaries");
     $response->assertStatus(200);
+
+    // A legacy MemberRole label on the member record no longer confers officer access: only
+    // Spatie permissions do.
+    $legacyUser = User::factory()->create();
+    $legacyMember = Member::create([
+        'organization_id' => $this->org->id,
+        'member_code' => 'M-LEGACY',
+        'first_name' => 'Legacy',
+        'last_name' => 'Treasurer',
+        'email' => $legacyUser->email,
+        'phone' => '1234567892',
+    ]);
+    $legacyRole = MemberRole::firstOrCreate(['name' => 'Treasurer']);
+    $legacyMember->roles()->sync([$legacyRole->id]);
+
+    $this->actingAs($legacyUser)->get("/njangi-sessions/{$session->id}/beneficiaries")
+        ->assertStatus(403);
 });
 
 test('updating with zero beneficiaries triggers a validation error redirecting back', function () {

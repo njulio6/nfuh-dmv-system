@@ -317,10 +317,6 @@ class SavingsController extends Controller
             return redirect()->route('login');
         }
 
-        if (!$user->hasRole('admin') && !$user->can('savings.view_own') && !$user->can('savings.deposit_request') && !$user->can('savings.withdraw_request')) {
-            abort(403, 'Unauthorized action. You do not have permission to view savings records.');
-        }
-
         $member = MemberResolver::fromUser($user);
         if (!$member) {
             abort(403, 'Unauthorized action. User profile is not linked to a member record.');
@@ -358,10 +354,6 @@ class SavingsController extends Controller
         $user = Auth::user();
         if (!$user) {
             return redirect()->route('login');
-        }
-
-        if (!$user->hasRole('admin') && !$user->can('savings.deposit_request')) {
-            abort(403, 'Unauthorized action. You do not have permission to submit savings deposit requests.');
         }
 
         $member = MemberResolver::fromUser($user);
@@ -440,10 +432,6 @@ class SavingsController extends Controller
         $user = Auth::user();
         if (!$user) {
             return redirect()->route('login');
-        }
-
-        if (!$user->hasRole('admin') && !$user->can('savings.view_own') && !$user->can('savings.deposit_request')) {
-            abort(403, 'Unauthorized action. You do not have permission to view savings deposit requests.');
         }
 
         $member = MemberResolver::fromUser($user);
@@ -532,10 +520,6 @@ class SavingsController extends Controller
         $user = Auth::user();
         if (!$user) {
             return redirect()->route('login');
-        }
-
-        if (!$user->hasRole('admin') && !$user->can('savings.withdraw_request')) {
-            abort(403, 'Unauthorized action. You do not have permission to request savings withdrawals.');
         }
 
         $member = MemberResolver::fromUser($user);
@@ -644,10 +628,6 @@ class SavingsController extends Controller
             return redirect()->route('login');
         }
 
-        if (!$user->hasRole('admin') && !$user->can('savings.view_own') && !$user->can('savings.withdraw_request')) {
-            abort(403, 'Unauthorized action. You do not have permission to view savings withdrawal requests.');
-        }
-
         $member = MemberResolver::fromUser($user);
         if (!$member) {
             abort(403, 'Unauthorized action. User profile is not linked to a member record.');
@@ -702,18 +682,29 @@ class SavingsController extends Controller
         }
 
         $user = Auth::user();
-        $isAdmin = $user && $user->hasRole('admin');
-        $canApprove = $user && ($isAdmin || $user->can('savings.approve_withdrawal'));
-        $canDisburse = $user && ($isAdmin || $user->can('savings.disburse_withdrawal'));
+        $canManageWithdrawals = $user && $user->can('savings.manage');
 
-        // Default tab is chosen from the user's permissions, so each officer lands on their own work queue
+        $statusCounts = SavingsWithdrawalRequest::selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+        $statusCounts = [
+            'pending' => (int) ($statusCounts['pending'] ?? 0),
+            'approved' => (int) ($statusCounts['approved'] ?? 0),
+            'disbursed' => (int) ($statusCounts['disbursed'] ?? 0),
+            'rejected' => (int) ($statusCounts['rejected'] ?? 0),
+            'all' => (int) $statusCounts->sum(),
+        ];
+        $pendingCount = $statusCounts['pending'];
+        $pendingDisbursementCount = $statusCounts['approved'];
+
+        // A single savings.manage permission covers both queues, so the default tab lands on the queue that has work
         $validStatuses = ['pending', 'approved', 'disbursed', 'rejected', 'all'];
         $activeStatus = $request->input('status');
         if (!in_array($activeStatus, $validStatuses, true)) {
-            if ($canDisburse && !$canApprove) {
-                $activeStatus = 'approved';
-            } elseif ($canApprove && !$canDisburse) {
+            if ($pendingCount > 0) {
                 $activeStatus = 'pending';
+            } elseif ($pendingDisbursementCount > 0) {
+                $activeStatus = 'approved';
             } else {
                 $activeStatus = 'all';
             }
@@ -738,19 +729,6 @@ class SavingsController extends Controller
             ->paginate($perPage)
             ->withQueryString();
 
-        $statusCounts = SavingsWithdrawalRequest::selectRaw('status, COUNT(*) as aggregate')
-            ->groupBy('status')
-            ->pluck('aggregate', 'status');
-        $statusCounts = [
-            'pending' => (int) ($statusCounts['pending'] ?? 0),
-            'approved' => (int) ($statusCounts['approved'] ?? 0),
-            'disbursed' => (int) ($statusCounts['disbursed'] ?? 0),
-            'rejected' => (int) ($statusCounts['rejected'] ?? 0),
-            'all' => (int) $statusCounts->sum(),
-        ];
-
-        $pendingCount = $statusCounts['pending'];
-        $pendingDisbursementCount = $statusCounts['approved'];
         $allMembers = Member::orderBy('first_name')->orderBy('last_name')->get();
         $separateDisburserEnforced = self::separateDisburserEnforced();
 
@@ -762,8 +740,7 @@ class SavingsController extends Controller
             'allMembers',
             'statusCounts',
             'activeStatus',
-            'canApprove',
-            'canDisburse'
+            'canManageWithdrawals'
         ));
     }
 
@@ -773,7 +750,7 @@ class SavingsController extends Controller
     public function approveWithdrawal(Request $request, SavingsWithdrawalRequest $withdrawalRequest)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('savings.approve_withdrawal'))) {
+        if (!$user || !$user->can('savings.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to approve savings withdrawals.');
         }
 
@@ -850,7 +827,7 @@ class SavingsController extends Controller
     public function disburseWithdrawal(Request $request, SavingsWithdrawalRequest $withdrawalRequest)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('savings.disburse_withdrawal'))) {
+        if (!$user || !$user->can('savings.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to disburse savings withdrawals.');
         }
 
@@ -982,7 +959,7 @@ class SavingsController extends Controller
     public function rejectWithdrawal(Request $request, SavingsWithdrawalRequest $withdrawalRequest)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('savings.approve_withdrawal'))) {
+        if (!$user || !$user->can('savings.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to reject savings withdrawals.');
         }
 

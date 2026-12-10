@@ -35,6 +35,10 @@ class AppServiceProvider extends ServiceProvider
                 $settings = \App\Models\Setting::first();
                 if ($settings) {
                     \Illuminate\Support\Facades\Config::set('app.name', $settings->app_name);
+                    if (!empty($settings->timezone)) {
+                        \Illuminate\Support\Facades\Config::set('app.timezone', $settings->timezone);
+                        date_default_timezone_set($settings->timezone);
+                    }
                 }
             }
         } catch (\Exception $e) {
@@ -43,15 +47,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Global Authorization Gate Resolution
         \Illuminate\Support\Facades\Gate::before(function ($user, $ability) {
-            if ($user instanceof \App\Models\User) {
-                if ($user->hasRole('admin')) {
-                    return true;
-                }
-                // Members without the 'member' role implicitly enjoy all general member permissions.
-                // If the 'member' role IS assigned, standard Spatie role permissions take over to enforce restrictions.
-                if (!$user->hasRole('member') && in_array($ability, \App\Models\User::$defaultMemberPermissions, true)) {
-                    return true;
-                }
+            if ($user instanceof \App\Models\User && $user->hasRole('admin')) {
+                return true;
             }
         });
     }

@@ -8,24 +8,15 @@ use App\Models\NjangiSession;
 use App\Models\Organization;
 use App\Models\User;
 use Carbon\Carbon;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
 function createDeskValidationContext(bool $isFuture = true): array
 {
-    Permission::firstOrCreate(['name' => 'attendance.mark', 'guard_name' => 'web']);
-    Permission::firstOrCreate(['name' => 'attendance.clear_records', 'guard_name' => 'web']);
-
-    $adminRole = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
-    $adminRole->givePermissionTo(['attendance.mark', 'attendance.clear_records']);
-
-    $officerRole = Role::firstOrCreate(['name' => 'General Secretary', 'guard_name' => 'web']);
-    $officerRole->givePermissionTo(['attendance.mark']);
-
-    $memberRole = Role::firstOrCreate(['name' => 'member', 'guard_name' => 'web']);
+    // Real permission registry: the desk is gated by the single attendance.manage permission
+    (new RolesAndPermissionsSeeder())->run();
 
     $org = Organization::firstOrCreate(['name' => 'NFUH DMV Org']);
 
@@ -66,8 +57,9 @@ function createDeskValidationContext(bool $isFuture = true): array
     $adminUser = User::factory()->create(['organization_id' => $org->id]);
     $adminUser->assignRole('admin');
 
+    // Treasurer is an officer account that does not hold attendance.manage
     $officerUser = User::factory()->create(['organization_id' => $org->id]);
-    $officerUser->assignRole('General Secretary');
+    $officerUser->assignRole('Treasurer');
 
     return [$org, $cycle, $session, $user, $member, $adminUser, $officerUser];
 }
@@ -189,7 +181,7 @@ test('officer can reset attendance status back to pending verification', functio
         ->and($audit->new_status)->toBe('unverified');
 });
 
-test('clear session records is forbidden (403) for users without attendance.clear_records permission', function () {
+test('clear session records is forbidden (403) for officers without the attendance.manage permission', function () {
     [$org, $cycle, $session, $user, $member, $adminUser, $officerUser] = createDeskValidationContext(true);
 
     $response = $this->actingAs($officerUser)->postJson(route('attendance.session.clear-records', $session->id), [

@@ -172,7 +172,7 @@ test('admin can transition a loan status to defaulted and back to active', funct
     expect($loan->fresh()->status)->toEqual('active');
 });
 
-test('treasurer sees sub-statuses in read-only mode and cannot submit new or modified sub-statuses', function () {
+test('user with loans.manage can view and manage sub-statuses, users without cannot access', function () {
     (new RolesAndPermissionsSeeder())->run();
 
     $treasurerUser = User::factory()->create();
@@ -183,34 +183,26 @@ test('treasurer sees sub-statuses in read-only mode and cannot submit new or mod
         'color' => 'blue',
     ]);
 
+    // Treasurer holds loans.manage, so sub-status CRUD is fully available now.
     $response = $this->actingAs($treasurerUser)->get(route('loans.sub-statuses'));
     $response->assertStatus(200);
     $response->assertSee('Restructured');
-    $response->assertSee('Read-only');
-    $response->assertDontSee('Add Sub-Status');
-    $response->assertDontSee('title="Edit Sub-Status"', false);
-    $response->assertDontSee('title="Delete Sub-Status"', false);
+    $response->assertSee('Add Sub-Status');
 
-    // Server-side check blocks creation
     $storeResponse = $this->actingAs($treasurerUser)->post(route('admin.settings.store-sub-status'), [
-        'name' => 'Unauthorized Status',
+        'name' => 'Treasurer Created Status',
         'color' => 'red',
     ]);
-    $storeResponse->assertStatus(403);
+    $storeResponse->assertRedirect();
+    $this->assertDatabaseHas('loan_sub_statuses', ['name' => 'Treasurer Created Status']);
 
-    // Server-side check blocks update
-    $updateResponse = $this->actingAs($treasurerUser)->patch(route('admin.settings.update-sub-status', $subStatus->id), [
-        'name' => 'Hacked Name',
-        'color' => 'red',
-    ]);
-    $updateResponse->assertStatus(403);
-
-    // Server-side check blocks destroy
-    $destroyResponse = $this->actingAs($treasurerUser)->delete(route('admin.settings.destroy-sub-status', $subStatus->id));
-    $destroyResponse->assertStatus(403);
+    // A General Secretary without loans.manage cannot even open the page.
+    $secretaryUser = User::factory()->create();
+    $secretaryUser->assignRole('General Secretary');
+    $this->actingAs($secretaryUser)->get(route('loans.sub-statuses'))->assertStatus(403);
 });
 
-test('user with loans.manage_sub_statuses can view controls and create sub-status', function () {
+test('loan committee role with loans.manage can view controls and create sub-status', function () {
     (new RolesAndPermissionsSeeder())->run();
 
     $committeeUser = User::factory()->create();
@@ -230,14 +222,14 @@ test('user with loans.manage_sub_statuses can view controls and create sub-statu
     ]);
 });
 
-test('attendance desk link visibility is governed strictly by attendance.mark permission', function () {
+test('attendance desk link visibility is governed strictly by attendance.manage permission', function () {
     (new RolesAndPermissionsSeeder())->run();
 
     $treasurerUser = User::factory()->create();
     $treasurerUser->assignRole('Treasurer');
 
     // Treasurer does not see Attendance Desk link in sidebar
-    $treasurerResponse = $this->actingAs($treasurerUser)->get(route('loans.index'));
+    $treasurerResponse = $this->actingAs($treasurerUser)->get(route('dashboard'));
     $treasurerResponse->assertStatus(200);
     $treasurerResponse->assertDontSee('Attendance Desk');
     $treasurerResponse->assertDontSee(route('attendance.desk'));
@@ -245,11 +237,11 @@ test('attendance desk link visibility is governed strictly by attendance.mark pe
     // Accessing desk directly returns 403
     $this->actingAs($treasurerUser)->get(route('attendance.desk'))->assertStatus(403);
 
-    // User with attendance.mark permission (e.g. General Secretary) sees the link and can access desk
+    // User with attendance.manage permission (e.g. General Secretary) sees the link and can access desk
     $secretaryUser = User::factory()->create();
     $secretaryUser->assignRole('General Secretary');
 
-    $secretaryResponse = $this->actingAs($secretaryUser)->get(route('loans.index'));
+    $secretaryResponse = $this->actingAs($secretaryUser)->get(route('dashboard'));
     $secretaryResponse->assertStatus(200);
     $secretaryResponse->assertSee('Attendance Desk');
 

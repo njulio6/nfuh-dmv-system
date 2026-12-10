@@ -14,10 +14,14 @@
         
         <!-- Left: Quick Info Badge Card -->
         <x-premium-card class="lg:col-span-4 items-center text-center">
-            <!-- Large Initials Avatar -->
-            <div class="w-20 h-20 rounded-2xl bg-zinc-950 dark:bg-zinc-50 text-white dark:text-zinc-950 font-black text-3xl flex items-center justify-center shadow-md mb-4">
-                {{ mb_substr($member->first_name, 0, 1) }}{{ mb_substr($member->last_name, 0, 1) }}
-            </div>
+            <!-- Avatar: Photo or Initials Fallback -->
+            @if(!empty($member->photo))
+                <img src="{{ asset('storage/' . $member->photo) }}" alt="{{ $member->first_name }} {{ $member->last_name }}" class="w-20 h-20 rounded-2xl object-cover shadow-md mb-4 ring-1 ring-zinc-200 dark:ring-zinc-700">
+            @else
+                <div class="w-20 h-20 rounded-2xl bg-zinc-950 dark:bg-zinc-50 text-white dark:text-zinc-950 font-black text-3xl flex items-center justify-center shadow-md mb-4">
+                    {{ mb_substr($member->first_name, 0, 1) }}{{ mb_substr($member->last_name, 0, 1) }}
+                </div>
+            @endif
             
             <h2 class="text-xl font-bold text-zinc-900 dark:text-white tracking-tight font-display mb-1">
                 {{ $member->first_name }} {{ $member->last_name }}
@@ -33,6 +37,10 @@
                 @if ($member->status === 'active')
                     <span class="px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40">
                         Active Member
+                    </span>
+                @elseif ($member->status === 'pending')
+                    <span class="px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40">
+                        Pending Approval
                     </span>
                 @elseif ($member->status === 'suspended')
                     <span class="px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400 border border-red-200 dark:border-red-800/40">
@@ -84,6 +92,26 @@
 
             <!-- Actions Panel -->
             <div class="mt-6 flex flex-col gap-2 w-full">
+                @can('members.manage')
+                    @if($member->status === 'pending')
+                        <form method="POST" action="{{ route('members.approve', $member) }}">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="w-full inline-flex items-center justify-center gap-2 text-xs py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-all active:scale-[0.98] cursor-pointer">
+                                <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+                                <span>Approve Membership</span>
+                            </button>
+                        </form>
+                        <form method="POST" action="{{ route('members.reject', $member) }}">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="w-full inline-flex items-center justify-center gap-2 text-xs py-2 px-4 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-950/30 dark:text-red-400 dark:hover:bg-red-950/50 border border-red-200 dark:border-red-900/40 font-bold transition-all active:scale-[0.98] cursor-pointer">
+                                <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+                                <span>Reject Application</span>
+                            </button>
+                        </form>
+                    @endif
+                @endcan
                 <x-premium-button variant="primary" href="{{ route('members.edit', $member) }}" class="w-full text-xs py-2">
                     <i data-lucide="edit" class="w-3.5 h-3.5"></i>
                     <span>Edit Member Profile</span>

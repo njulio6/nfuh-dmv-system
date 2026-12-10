@@ -118,22 +118,18 @@ window.initInfoTooltip = function() {
             // Vertical: If less than 260px space above the icon, always drop down
             this.dropUp = rect.top > 260 && (window.innerHeight - rect.bottom < 260);
 
-            // Horizontal: size panel to fit within card/container
+            // Horizontal: clamp against the main content area, never the card, so the
+            // panel cannot hide behind the sidebar on narrow cards
             const contentEl = this.$el.closest('main') || document.body;
             const contentRect = contentEl.getBoundingClientRect();
-            const cardEl = this.$el.closest('.stat-card-gradient, [class*="rounded-2xl"], [class*="rounded-3xl"]');
-            const cardRect = cardEl ? cardEl.getBoundingClientRect() : null;
 
             const maxPanelWidth = window.innerWidth < 640 ? 288 : 320;
             const minPanelWidth = 240;
-            const cardInnerPadding = 32;
             const margin = 16;
 
-            const boundsLeft = cardRect ? Math.max(cardRect.left, contentRect.left) : contentRect.left;
-            const boundsRight = cardRect ? Math.min(cardRect.right, contentRect.right) : contentRect.right;
-            const availableWidth = cardRect
-                ? Math.min(cardRect.width - cardInnerPadding, contentRect.width - margin * 2)
-                : contentRect.width - margin * 2;
+            const boundsLeft = contentRect.left + margin;
+            const boundsRight = contentRect.right - margin;
+            const availableWidth = boundsRight - boundsLeft;
 
             this.panelWidth = Math.max(minPanelWidth, Math.min(maxPanelWidth, availableWidth));
 

@@ -34,7 +34,7 @@ class AttendanceController extends Controller
             abort(401);
         }
 
-        $canMark = $user->hasRole('admin') || ($user->can('attendance.mark') ?? false);
+        $canMark = $user->can('attendance.manage');
 
         if (!$canMark) {
             abort(403, 'Unauthorized action. You do not have permission to access the Officer Attendance Desk.');
@@ -113,6 +113,25 @@ class AttendanceController extends Controller
                         ->orWhere('last_name', 'like', "%{$search}%")
                         ->orWhere('member_code', 'like', "%{$search}%");
                 });
+            }
+
+            // Member group filter
+            if ($request->filled('member_filter')) {
+                if ($request->member_filter === 'cycle' && $selectedSession->njangi_cycle_id) {
+                    $enrolledIds = DB::table('njangi_cycle_members')
+                        ->where('njangi_cycle_id', $selectedSession->njangi_cycle_id)
+                        ->where('status', 'active')
+                        ->pluck('member_id');
+                    $query->whereIn('id', $enrolledIds);
+                } elseif ($request->member_filter === 'beneficiaries') {
+                    $cycleMemberIds = DB::table('njangi_session_beneficiaries')
+                        ->where('njangi_session_id', $selectedSession->id)
+                        ->pluck('njangi_cycle_member_id');
+                    $benefitedMemberIds = DB::table('njangi_cycle_members')
+                        ->whereIn('id', $cycleMemberIds)
+                        ->pluck('member_id');
+                    $query->whereIn('id', $benefitedMemberIds);
+                }
             }
 
             $allOrgMembers = $query->orderBy('first_name')->get();
@@ -334,14 +353,14 @@ class AttendanceController extends Controller
 
     /**
      * Reset all attendance records for a session back to Pending Verification.
-     * Requires 'attendance.clear_records' permission and exact typed challenge confirmation 'Clear'.
+     * Requires exact typed challenge confirmation 'Clear'.
      */
     public function clearSessionRecords(Request $request, NjangiSession $session)
     {
         $this->authorizeDeskAccess();
-
+    
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('attendance.clear_records'))) {
+        if (!$user || !$user->can('attendance.manage')) {
             abort(403, 'Unauthorized action. You do not have permission to clear session attendance records.');
         }
 
@@ -519,11 +538,7 @@ class AttendanceController extends Controller
         if (!$member) {
             abort(403, 'Your account is not linked to an active member profile. Please contact an officer.');
         }
-
-        if (!$user->hasRole('admin') && !$user->can('attendance.rsvp')) {
-            return redirect()->back()->with('error', 'Unauthorized action. You do not have permission to check in or RSVP for meetings.');
-        }
-
+        
         $appSettings = Setting::first();
         if ($appSettings?->restrict_checkin_to_cycle_members && $session->njangi_cycle_id) {
             $isEnrolled = DB::table('njangi_cycle_members')
@@ -542,7 +557,7 @@ class AttendanceController extends Controller
         if (!$windowStatus['is_open']) {
             if ($windowStatus['status'] === 'not_started') {
                 $startFormatted = $windowStatus['opens_at']->format('g:i A T');
-                return redirect()->back()->with('error', "Check-in is not yet open. Check-in begins on the scheduled meeting date at {$startFormatted} (Eastern Time).");
+                return redirect()->back()->with('error', "Check-in is not yet open. Check-in begins on the scheduled meeting date at {$startFormatted}.");
             }
             $cutoff = $windowStatus['closes_at']->format('g:i A T');
             return redirect()->back()->with('error', "Check-in is closed for this session (Cutoff was {$cutoff}). Please see an officer at the Attendance Desk to have your attendance recorded.");
@@ -596,7 +611,7 @@ class AttendanceController extends Controller
         if (!$windowStatus['is_open']) {
             if ($windowStatus['status'] === 'not_started') {
                 $startFormatted = $windowStatus['opens_at']->format('g:i A T');
-                return redirect()->back()->with('error', "Check-in is not yet open. Check-in begins on the scheduled meeting date at {$startFormatted} (Eastern Time).");
+                return redirect()->back()->with('error', "Check-in is not yet open. Check-in begins on the scheduled meeting date at {$startFormatted}.");
             }
             $cutoff = $windowStatus['closes_at']->format('g:i A T');
             return redirect()->back()->with('error', "Check-in is closed for this session (Cutoff was {$cutoff}). Please speak with an officer at the Attendance Desk.");
@@ -661,10 +676,6 @@ class AttendanceController extends Controller
         $user = Auth::user();
         if (!$user) {
             return redirect()->route('login');
-        }
-
-        if (!$user->hasRole('admin') && !$user->can('attendance.view_own') && !$user->can('attendance.rsvp')) {
-            abort(403, 'Unauthorized action. You do not have permission to view attendance history.');
         }
 
         $member = MemberResolver::fromUser($user);

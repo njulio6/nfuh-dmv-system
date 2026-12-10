@@ -11,7 +11,7 @@ class SettingsController extends Controller
     protected function authorizeAdmin(): void
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('settings.manage'))) {
+        if (!$user || !$user->can('settings.manage')) {
             abort(403, 'Not Permitted — You do not have access to this feature.');
         }
     }
@@ -69,6 +69,7 @@ class SettingsController extends Controller
             'restrict_checkin_to_cycle_members' => ['nullable', 'boolean'],
             'session_schedule_ordinal'   => ['nullable', 'string', 'in:first,second,third,fourth,last'],
             'session_schedule_weekday'   => ['nullable', 'string', 'in:Saturday,Sunday,Monday,Tuesday,Wednesday,Thursday,Friday'],
+            'timezone'                  => ['nullable', 'string', 'in:America/New_York,America/Chicago,America/Denver,America/Los_Angeles,Africa/Douala,UTC'],
         ]);
 
         $settings->app_name = $validated['app_name'];
@@ -107,6 +108,7 @@ class SettingsController extends Controller
         $settings->restrict_checkin_to_cycle_members = $request->has('restrict_checkin_to_cycle_members');
         $settings->session_schedule_ordinal = $validated['session_schedule_ordinal'] ?? 'first';
         $settings->session_schedule_weekday = $validated['session_schedule_weekday'] ?? 'Saturday';
+        $settings->timezone = $validated['timezone'] ?? 'America/New_York';
 
         if ($request->hasFile('logo_light')) {
             if ($settings->logo_light_path) {

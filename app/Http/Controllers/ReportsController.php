@@ -21,18 +21,13 @@ use Illuminate\Http\Request;
 class ReportsController extends Controller
 {
     /**
-     * Helper to verify if the authenticated user has administrative or officer rights
+     * Helper to verify if the authenticated user may export organization-wide data
+     * for a module (module permission or the reports.view permission), otherwise own data only.
      */
-    protected function resolveOfficerStatus($user): array
+    protected function resolveOfficerStatus($user, string $permission = 'reports.view'): array
     {
         $member = MemberResolver::fromUser($user);
-        $adminRoles = ['admin', 'super-admin', 'Treasurer', 'Financial Secretary', 'Loan Committee', 'General Secretary'];
-        
-        $isOfficer = $user->hasAnyRole($adminRoles);
-        if (!$isOfficer && $member) {
-            $memberAdminRoles = ['Secretary', 'Treasurer', 'Financial Secretary', 'Loan Officer', 'Lead Nformi', 'Loan Committee', 'General Secretary'];
-            $isOfficer = $member->roles()->whereIn('name', $memberAdminRoles)->exists();
-        }
+        $isOfficer = $user->can($permission) || $user->can('reports.view');
 
         return [$isOfficer, $member];
     }
@@ -43,7 +38,7 @@ class ReportsController extends Controller
     public function exportLoansCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer, $member] = $this->resolveOfficerStatus($user);
+        [$isOfficer, $member] = $this->resolveOfficerStatus($user, 'loans.manage');
 
         $fileName = 'loans_export_' . date('Y-m-d_His') . '.csv';
         $headers = [
@@ -150,7 +145,7 @@ class ReportsController extends Controller
     public function exportRepaymentsCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer, $member] = $this->resolveOfficerStatus($user);
+        [$isOfficer, $member] = $this->resolveOfficerStatus($user, 'loans.manage');
 
         $fileName = 'loan_repayments_' . date('Y-m-d_His') . '.csv';
         $headers = [
@@ -235,7 +230,7 @@ class ReportsController extends Controller
     public function exportSavingsCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer, $member] = $this->resolveOfficerStatus($user);
+        [$isOfficer, $member] = $this->resolveOfficerStatus($user, 'savings.manage');
 
         // If requesting balances directory roster view (from /savings)
         if ($request->get('view') === 'balances') {
@@ -448,7 +443,7 @@ class ReportsController extends Controller
     public function exportNjangiCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer, $member] = $this->resolveOfficerStatus($user);
+        [$isOfficer, $member] = $this->resolveOfficerStatus($user, 'njangi.manage');
 
         $fileName = 'njangi_contributions_' . date('Y-m-d_His') . '.csv';
         $headers = [
@@ -551,7 +546,7 @@ class ReportsController extends Controller
     public function exportAttendanceCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer, $member] = $this->resolveOfficerStatus($user);
+        [$isOfficer, $member] = $this->resolveOfficerStatus($user, 'attendance.manage');
 
         $fileName = 'attendance_export_' . date('Y-m-d_His') . '.csv';
         $headers = [
@@ -650,7 +645,7 @@ class ReportsController extends Controller
     public function exportMembersCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer] = $this->resolveOfficerStatus($user);
+        [$isOfficer] = $this->resolveOfficerStatus($user, 'members.manage');
 
         if (!$isOfficer) {
             abort(403, 'Unauthorized.');
@@ -741,7 +736,7 @@ class ReportsController extends Controller
     public function exportTitlesCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer] = $this->resolveOfficerStatus($user);
+        [$isOfficer] = $this->resolveOfficerStatus($user, 'members.manage');
 
         if (!$isOfficer) {
             abort(403, 'Unauthorized.');
@@ -798,7 +793,7 @@ class ReportsController extends Controller
     public function exportSubStatusesCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer] = $this->resolveOfficerStatus($user);
+        [$isOfficer] = $this->resolveOfficerStatus($user, 'loans.manage');
 
         if (!$isOfficer) {
             abort(403, 'Unauthorized.');
@@ -855,7 +850,7 @@ class ReportsController extends Controller
     public function exportUserRolesCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer] = $this->resolveOfficerStatus($user);
+        [$isOfficer] = $this->resolveOfficerStatus($user, 'roles.manage');
 
         if (!$isOfficer) {
             abort(403, 'Unauthorized.');
@@ -929,7 +924,7 @@ class ReportsController extends Controller
     public function exportSavingsDepositRequestsCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer, $member] = $this->resolveOfficerStatus($user);
+        [$isOfficer, $member] = $this->resolveOfficerStatus($user, 'savings.manage');
 
         $fileName = 'deposit_requests_' . date('Y-m-d_His') . '.csv';
         $headers = [
@@ -1013,7 +1008,7 @@ class ReportsController extends Controller
     public function exportSavingsWithdrawalRequestsCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer, $member] = $this->resolveOfficerStatus($user);
+        [$isOfficer, $member] = $this->resolveOfficerStatus($user, 'savings.manage');
 
         $fileName = 'withdrawal_requests_' . date('Y-m-d_His') . '.csv';
         $headers = [
@@ -1112,7 +1107,7 @@ class ReportsController extends Controller
     public function exportLoanRepaymentRequestsCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer, $member] = $this->resolveOfficerStatus($user);
+        [$isOfficer, $member] = $this->resolveOfficerStatus($user, 'loans.manage');
 
         $fileName = 'loan_repayment_requests_' . date('Y-m-d_His') . '.csv';
         $headers = [
@@ -1203,7 +1198,7 @@ class ReportsController extends Controller
     public function exportNjangiSubmissionsCsv(Request $request)
     {
         $user = auth()->user();
-        [$isOfficer, $member] = $this->resolveOfficerStatus($user);
+        [$isOfficer, $member] = $this->resolveOfficerStatus($user, 'njangi.manage');
 
         $fileName = 'njangi_submissions_' . date('Y-m-d_His') . '.csv';
         $headers = [

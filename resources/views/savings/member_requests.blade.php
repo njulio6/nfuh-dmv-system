@@ -46,7 +46,7 @@
         <!-- Right: Action Buttons Group -->
         <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto xl:justify-end">
             @php
-                $canDeposit = auth()->user()?->hasRole('admin') || auth()->user()?->can('savings.deposit_request');
+                $canDeposit = true;
             @endphp
             <!-- Request Deposit Button -->
             @if($canDeposit)

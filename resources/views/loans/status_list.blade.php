@@ -231,10 +231,9 @@
 
             $headers[] = ['label' => 'Actions', 'align' => 'center', 'width' => 'min-w-[160px]'];
             $authUser = auth()->user();
-            $isAdminUser = $authUser && $authUser->hasRole('admin');
-            $canApproveLoans = $authUser && ($isAdminUser || $authUser->can('loans.approve'));
-            $canRejectLoans = $authUser && ($isAdminUser || $authUser->can('loans.reject') || $authUser->can('loans.approve'));
-            $canDisburseLoans = $authUser && ($isAdminUser || $authUser->can('loans.disburse'));
+            $canApproveLoans = $authUser && $authUser->can('loans.manage');
+            $canRejectLoans = $authUser && $authUser->can('loans.manage');
+            $canDisburseLoans = $authUser && $authUser->can('loans.manage');
         @endphp
 
         <x-premium-table :headers="$headers">

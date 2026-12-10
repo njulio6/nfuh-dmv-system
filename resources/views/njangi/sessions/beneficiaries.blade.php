@@ -32,7 +32,9 @@
                 ['label' => 'Select', 'width' => 'w-16', 'align' => 'center'],
                 'Member Name',
                 'Member ID',
-                ['label' => 'Benefit Position', 'align' => 'center']
+                ['label' => 'Benefit Position', 'align' => 'center'],
+                ['label' => 'Benefited', 'width' => 'w-28', 'align' => 'center'],
+                ['label' => 'Benefited Month', 'width' => 'w-32', 'align' => 'center']
             ]">
                 @forelse ($cycleMembers as $index => $cm)
                     @php
@@ -51,7 +53,10 @@
                         </td>
                         <td class="py-2.5 px-3 font-semibold text-zinc-900 dark:text-white">
                             <label for="cm_{{ $cm->id }}" class="cursor-pointer block w-full">
-                                {{ $cm->member->first_name }} {{ $cm->member->last_name }}
+                                <div class="flex items-center gap-2.5">
+                                    <x-member-avatar :member="$cm->member" size="xs" />
+                                    <span>{{ $cm->member->first_name }} {{ $cm->member->last_name }}</span>
+                                </div>
                             </label>
                         </td>
                         <td class="py-2.5 px-3 font-mono text-zinc-550 dark:text-zinc-400">
@@ -62,10 +67,27 @@
                                 #{{ $cm->benefit_order ?? '-' }}
                             </span>
                         </td>
+                        @php $benefitedDate = $benefitedMap[$cm->id] ?? null; @endphp
+                        <td class="py-2.5 px-3 text-center">
+                            @if($benefitedDate)
+                                <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                    Yes
+                                </span>
+                            @else
+                                <span class="inline-flex items-center gap-1 text-[11px] text-zinc-450 dark:text-zinc-500">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 dark:bg-zinc-650"></span>
+                                    No
+                                </span>
+                            @endif
+                        </td>
+                        <td class="py-2.5 px-3 text-center text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                            {{ $benefitedDate ? $benefitedDate->format('M Y') : '-' }}
+                        </td>
                     </x-premium-table-row>
                 @empty
                     <tr>
-                        <td colspan="4" class="text-center text-zinc-400 dark:text-zinc-600 py-16">
+                        <td colspan="6" class="text-center text-zinc-400 dark:text-zinc-600 py-16">
                             No members added to this cycle yet.
                         </td>
                     </tr>

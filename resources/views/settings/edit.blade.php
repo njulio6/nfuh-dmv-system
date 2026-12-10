@@ -347,6 +347,27 @@
                         </span>
                     </div>
 
+                    <!-- System Timezone -->
+                    <div class="lg:col-span-3">
+                        <div class="flex flex-col gap-1.5 w-full sm:max-w-sm">
+                            <label for="timezone" class="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                                System Timezone <span class="text-red-500">*</span>
+                            </label>
+                            @php $currentTz = old('timezone', $settings->timezone ?? 'America/New_York'); @endphp
+                            <x-premium-select name="timezone" required>
+                                <option value="America/New_York" {{ $currentTz === 'America/New_York' ? 'selected' : '' }}>Eastern Time (America/New_York)</option>
+                                <option value="America/Chicago" {{ $currentTz === 'America/Chicago' ? 'selected' : '' }}>Central Time (America/Chicago)</option>
+                                <option value="America/Denver" {{ $currentTz === 'America/Denver' ? 'selected' : '' }}>Mountain Time (America/Denver)</option>
+                                <option value="America/Los_Angeles" {{ $currentTz === 'America/Los_Angeles' ? 'selected' : '' }}>Pacific Time (America/Los_Angeles)</option>
+                                <option value="Africa/Douala" {{ $currentTz === 'Africa/Douala' ? 'selected' : '' }}>Cameroon Time (Africa/Douala)</option>
+                                <option value="UTC" {{ $currentTz === 'UTC' ? 'selected' : '' }}>UTC</option>
+                            </x-premium-select>
+                            <span class="text-[11px] text-zinc-400 dark:text-zinc-500">
+                                Global clock for the whole system. Every date, time and record shown in the app uses this timezone. Individual sessions can still override it from the Attendance Desk.
+                            </span>
+                        </div>
+                    </div>
+
                     <!-- Live Identity Badge Card -->
                     <div class="bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/60 dark:border-zinc-800/60 rounded-xl p-4 flex flex-col gap-2">
                         <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">

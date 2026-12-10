@@ -8,6 +8,7 @@ class Setting extends Model
 {
     protected $fillable = [
         'app_name',
+        'timezone',
         'theme_preset_light',
         'primary_color_light',
         'secondary_color_light',

@@ -136,7 +136,7 @@
         <!-- Right: Action Buttons Group -->
         <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto xl:justify-end">
             @php
-                $canApplyLoan = auth()->user()?->hasRole('admin') || auth()->user()?->can('loans.apply');
+                $canApplyLoan = true;
             @endphp
             <!-- Apply For Loan Button -->
             @if(!$canApplyLoan)

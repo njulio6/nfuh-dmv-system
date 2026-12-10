@@ -83,6 +83,7 @@ class MemberController extends Controller
             'next_of_kin_address'  => ['nullable', 'string'],
             'participates_in_njangi'  => ['nullable', 'boolean'],
             'participates_in_savings' => ['nullable', 'boolean'],
+            'photo'                => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'role_ids'             => ['nullable', 'array'],
             'role_ids.*'           => ['exists:member_roles,id'],
         ]);
@@ -96,9 +97,14 @@ class MemberController extends Controller
                 ->withInput();
         }
 
+        $photoPath = null;
+        if ($request->hasFile('photo')) {
+            $photoPath = $request->file('photo')->store('members', 'public');
+        }
+
         $organization = Organization::firstOrFail();
 
-        DB::transaction(function () use ($validated, $request, $generator, $organization) {
+        DB::transaction(function () use ($validated, $request, $generator, $organization, $photoPath) {
             // 1. Create the User account first
             $user = User::create([
                 'name'              => $validated['first_name'] . ' ' . $validated['last_name'],
@@ -130,6 +136,7 @@ class MemberController extends Controller
                 'next_of_kin_address'  => $validated['next_of_kin_address'] ?? null,
                 'participates_in_njangi'  => $request->boolean('participates_in_njangi'),
                 'participates_in_savings' => $request->boolean('participates_in_savings'),
+                'photo'                   => $photoPath,
             ]);
 
             $member->roles()->sync($validated['role_ids'] ?? []);
@@ -185,6 +192,7 @@ class MemberController extends Controller
             'next_of_kin_address'  => ['nullable', 'string'],
             'participates_in_njangi'  => ['nullable', 'boolean'],
             'participates_in_savings' => ['nullable', 'boolean'],
+            'photo'                => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'role_ids'             => ['nullable', 'array'],
             'role_ids.*'           => ['exists:member_roles,id'],
             // Password is optional on edit — blank = keep current
@@ -218,6 +226,14 @@ class MemberController extends Controller
             'participates_in_savings' => $request->boolean('participates_in_savings'),
         ]);
 
+        if ($request->hasFile('photo')) {
+            if ($member->photo) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($member->photo);
+            }
+            $member->photo = $request->file('photo')->store('members', 'public');
+            $member->save();
+        }
+
         $member->roles()->sync($validated['role_ids'] ?? []);
 
         // Update the linked user account (email + optional password)
@@ -243,5 +259,23 @@ class MemberController extends Controller
         return redirect()
             ->route('members.index')
             ->with('success', 'Member deleted successfully.');
+    }
+
+    public function approve(Member $member)
+    {
+        $member->update(['status' => 'active']);
+
+        return redirect()
+            ->route('members.show', $member)
+            ->with('success', $member->name . ' has been approved and can now use the member portal.');
+    }
+
+    public function reject(Member $member)
+    {
+        $member->update(['status' => 'inactive']);
+
+        return redirect()
+            ->route('members.show', $member)
+            ->with('success', $member->name . ' has been rejected. Their portal access stays blocked.');
     }
 }

@@ -196,7 +196,7 @@
             @endif
 
             @php
-                $canSubmitNjangi = auth()->user()?->hasRole('admin') || auth()->user()?->can('njangi.submit_payment');
+                $canSubmitNjangi = true;
             @endphp
             <!-- Submit Njangi Play Button -->
             @if($canSubmitNjangi && $activeCycle && $cycleMember)
@@ -261,7 +261,6 @@
             ['label' => 'Submitted Date'],
             ['label' => 'Session'],
             ['label' => 'Amount'],
-            ['label' => 'Attendance', 'width' => 'w-32', 'align' => 'center'],
             ['label' => 'Status', 'width' => 'w-24', 'align' => 'center'],
             ['label' => 'Receipt Proof'],
             ['label' => 'Admin Review Notes']
@@ -290,23 +289,6 @@
                     <!-- Amount Cell -->
                     <td class="py-2.5 px-3 font-bold text-zinc-900 dark:text-white">
                         ${{ number_format($sub->amount, 2) }}
-                    </td>
-
-                    <!-- Attendance Cell -->
-                    <td class="py-2.5 px-3">
-                        <div class="flex justify-center">
-                            @if($sub->is_attending)
-                                <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                    Attending
-                                </span>
-                            @else
-                                <span class="inline-flex items-center gap-1 text-[11px] text-zinc-450 dark:text-zinc-500">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 dark:bg-zinc-650"></span>
-                                    Playing Only
-                                </span>
-                            @endif
-                        </div>
                     </td>
 
                     <!-- Status Cell -->
@@ -646,27 +628,6 @@
                         required 
                         placeholder="e.g. 400.00" 
                     />
-
-                    <!-- Attendance Toggle -->
-                    <div class="flex flex-col w-full">
-                        <label class="text-[11px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 mb-1.5">
-                            Will you attend physically? <span class="text-red-500">*</span>
-                        </label>
-                        <div class="flex items-center gap-3">
-                            <label class="flex-1">
-                                <input type="radio" name="is_attending" value="1" class="hidden peer" required checked>
-                                <div class="w-full text-center py-2.5 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-950/20 peer-checked:border-zinc-950 dark:peer-checked:border-zinc-50 peer-checked:bg-zinc-950 peer-checked:text-white dark:peer-checked:bg-zinc-50 dark:peer-checked:text-zinc-950 text-xs font-bold transition-all cursor-pointer">
-                                    Yes, Attending
-                                </div>
-                            </label>
-                            <label class="flex-1">
-                                <input type="radio" name="is_attending" value="0" class="hidden peer">
-                                <div class="w-full text-center py-2.5 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-950/20 peer-checked:border-zinc-950 dark:peer-checked:border-zinc-50 peer-checked:bg-zinc-950 peer-checked:text-white dark:peer-checked:bg-zinc-50 dark:peer-checked:text-zinc-950 text-xs font-bold transition-all cursor-pointer">
-                                    No, Playing Only
-                                </div>
-                            </label>
-                        </div>
-                    </div>
 
                     <!-- Screenshot Proof -->
                     <div>

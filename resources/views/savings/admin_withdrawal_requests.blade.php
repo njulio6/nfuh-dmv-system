@@ -297,8 +297,8 @@
                                     <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
                                     Self (Peer Review)
                                 </span>
-                            @elseif(!$canApprove)
-                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-700/80 select-none" title="An officer with approval permission must review this request first">
+                            @elseif(!$canManageWithdrawals)
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-700/80 select-none" title="An officer with savings management permission must review this request first">
                                     <i data-lucide="hourglass" class="w-3.5 h-3.5"></i>
                                     Awaiting Review
                                 </span>
@@ -348,8 +348,8 @@
                                 $blockedAsApprover = \App\Http\Controllers\SavingsController::approverCannotDisburse(auth()->user(), $req, $separateDisburserEnforced);
                             @endphp
                             <div class="flex items-center justify-center gap-1.5">
-                                @if(!$canDisburse)
-                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-50 dark:bg-sky-950/30 text-sky-700 dark:text-sky-400 border border-sky-200/80 dark:border-sky-800/80 select-none" title="An officer with disbursement permission must pay out this withdrawal">
+                                @if(!$canManageWithdrawals)
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-50 dark:bg-sky-950/30 text-sky-700 dark:text-sky-400 border border-sky-200/80 dark:border-sky-800/80 select-none" title="An officer with savings management permission must pay out this withdrawal">
                                     <i data-lucide="hourglass" class="w-3.5 h-3.5"></i>
                                     Awaiting Payout
                                 </span>
@@ -377,7 +377,7 @@
                                     <span>Disburse</span>
                                 </button>
                                 @endif
-                                @if($canApprove)
+                                @if($canManageWithdrawals)
                                 <button
                                     type="button" 
                                     @click="

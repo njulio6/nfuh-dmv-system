@@ -28,7 +28,7 @@ class RolePermissionController extends Controller
     public function index(Request $request)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('roles.manage'))) {
+        if (!$user || !$user->can('roles.manage')) {
             abort(403, 'Unauthorized action. Only administrators can manage roles and permissions.');
         }
 
@@ -99,7 +99,7 @@ class RolePermissionController extends Controller
     public function updateRolePermissions(Request $request, Role $role)
     {
         $user = Auth::user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('roles.manage'))) {
+        if (!$user || !$user->can('roles.manage')) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -115,12 +115,64 @@ class RolePermissionController extends Controller
     }
 
     /**
+     * Create a custom role so new officer profiles can be built without touching code.
+     */
+    public function store(Request $request)
+    {
+        $user = Auth::user();
+        if (!$user || !$user->can('roles.manage')) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:50', 'regex:/^[A-Za-z][A-Za-z0-9 _-]*$/', 'unique:' . Role::class],
+        ], [
+            'name.regex' => 'A role name must start with a letter and may only contain letters, numbers, spaces, hyphens and underscores.',
+        ]);
+
+        $role = Role::create(['name' => $validated['name'], 'guard_name' => 'web']);
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        return redirect()->route('admin.roles.index', ['tab' => 'matrix', 'role' => $role->name])
+            ->with('success', "Role '{$role->name}' created. Tick the modules it should manage and save.");
+    }
+
+    /**
+     * Delete a role. Protected system roles and roles still attached to a user are kept
+     * so that nobody is silently stripped of access or locked out.
+     */
+    public function destroy(Role $role)
+    {
+        $user = Auth::user();
+        if (!$user || !$user->can('roles.manage')) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        if (in_array($role->name, ['admin', 'member'], true)) {
+            return redirect()->route('admin.roles.index', ['tab' => 'matrix'])
+                ->with('error', "The '{$role->name}' role is required by the system and cannot be deleted.");
+        }
+
+        if ($role->users()->exists()) {
+            return redirect()->route('admin.roles.index', ['tab' => 'matrix', 'role' => $role->name])
+                ->with('error', "Role '{$role->name}' is still assigned to at least one user. Reassign those users first.");
+        }
+
+        $role->syncPermissions([]);
+        $role->delete();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        return redirect()->route('admin.roles.index', ['tab' => 'matrix'])
+            ->with('success', "Role '{$role->name}' deleted. Use Sync Defaults to restore a standard role if needed.");
+    }
+
+    /**
      * Assign or update roles for a user with Segregation of Duties advisory validation.
      */
     public function assignUserRoles(Request $request, User $user)
     {
         $admin = Auth::user();
-        if (!$admin || (!$admin->hasRole('admin') && !$admin->can('roles.manage'))) {
+        if (!$admin || !$admin->can('roles.manage')) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -166,199 +218,21 @@ class RolePermissionController extends Controller
     }
 
     /**
-     * Safely synchronize and seed default organizational roles & permissions.
-     * 
-     * SAFE & NON-DESTRUCTIVE:
-     * - Only creates missing system permissions; never deletes existing ones.
-     * - Only creates missing roles; never removes existing custom roles.
-     * - Preserves customized role permissions; does not reset roles that have custom permissions.
-     * - Never detaches or deletes user role assignments.
+     * Reset the standard system roles to the default module permission matrix.
+     * Creates the 9 module permissions, removes legacy ones and re-grants the
+     * baseline roles. Custom roles and user-to-role assignments are preserved.
      */
     public function syncDefaultRolesAndPermissions(Request $request)
     {
         $user = Auth::user();
-        $isSuper = $user && (!$user->member || $user->hasRole('admin') || $user->can('roles.manage'));
-        if (!$user || !$isSuper) {
+        if (!$user || !$user->can('roles.manage')) {
             abort(403, 'Unauthorized action. Only administrators can synchronize roles and permissions.');
         }
 
-        // Flush cached permissions
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        // 1. Master catalog of all standard system permissions
-        $standardPermissions = [
-            // Attendance
-            'attendance.rsvp',
-            'attendance.view_own',
-            'attendance.mark',
-            'attendance.view_all',
-            'attendance.clear_records',
-
-            // Loans
-            'loans.apply',
-            'loans.view_own',
-            'loans.committee_review',
-            'loans.approve',
-            'loans.reject',
-            'loans.disburse',
-            'loans.manage_sub_statuses',
-
-            // Savings
-            'savings.deposit_request',
-            'savings.withdraw_request',
-            'savings.view_own',
-            'savings.record_deposit',
-            'savings.approve_withdrawal',
-            'savings.disburse_withdrawal',
-            'savings.view_all',
-
-            // Njangi
-            'njangi.submit_payment',
-            'njangi.view_own',
-            'njangi.audit_submissions',
-            'njangi.manage_cycles',
-            'njangi.disburse',
-
-            // Administration & Roles
-            'roles.manage',
-            'members.manage',
-            'settings.manage',
-            'tools.manage',
-        ];
-
-        $newPermissionsCreated = 0;
-        $allCreatedPermissions = [];
-        foreach ($standardPermissions as $permName) {
-            $perm = Permission::where('name', $permName)->where('guard_name', 'web')->first();
-            if (!$perm) {
-                Permission::create(['name' => $permName, 'guard_name' => 'web']);
-                $newPermissionsCreated++;
-                $allCreatedPermissions[] = $permName;
-            }
-        }
-
-        // 2. Default baseline role profiles
-        $defaultRolesConfig = [
-            'member' => [
-                'permissions' => [
-                    'attendance.rsvp',
-                    'attendance.view_own',
-                    'loans.apply',
-                    'loans.view_own',
-                    'savings.deposit_request',
-                    'savings.withdraw_request',
-                    'savings.view_own',
-                    'njangi.submit_payment',
-                    'njangi.view_own',
-                ],
-            ],
-            'General Secretary' => [
-                'permissions' => [
-                    'attendance.rsvp',
-                    'attendance.view_own',
-                    'attendance.mark',
-                    'attendance.view_all',
-                    'members.manage',
-                    'savings.view_all',
-                ],
-            ],
-            'Loan Committee' => [
-                'permissions' => [
-                    'loans.committee_review',
-                    'loans.approve',
-                    'loans.reject',
-                    'loans.manage_sub_statuses',
-                    'loans.view_own',
-                    'attendance.rsvp',
-                    'attendance.view_own',
-                    'savings.view_all',
-                ],
-            ],
-            'Financial Secretary' => [
-                'permissions' => [
-                    'savings.record_deposit',
-                    'savings.approve_withdrawal',
-                    'savings.view_all',
-                    'njangi.audit_submissions',
-                    'njangi.manage_cycles',
-                    'attendance.rsvp',
-                    'attendance.view_own',
-                    'attendance.view_all',
-                ],
-            ],
-            'Treasurer' => [
-                'permissions' => [
-                    'loans.disburse',
-                    'savings.disburse_withdrawal',
-                    'savings.view_all',
-                    'njangi.disburse',
-                    'attendance.rsvp',
-                    'attendance.view_own',
-                    'attendance.view_all',
-                ],
-            ],
-            'admin' => [
-                'permissions' => 'ALL',
-            ],
-        ];
-
-        $newRolesCreated = 0;
-        $rolesInitialized = 0;
-
-        foreach ($defaultRolesConfig as $roleName => $config) {
-            $role = Role::where('name', $roleName)->where('guard_name', 'web')->first();
-
-            if (!$role) {
-                // Role is completely missing from database: create it and assign default permissions
-                $role = Role::create(['name' => $roleName, 'guard_name' => 'web']);
-                $newRolesCreated++;
-
-                if ($config['permissions'] === 'ALL') {
-                    $role->syncPermissions(Permission::all());
-                } else {
-                    $role->syncPermissions($config['permissions']);
-                }
-            } else {
-                // Role already exists in DB!
-                // CONDITION: If the role has 0 permissions (e.g. empty role after migration), assign baseline defaults
-                if ($role->permissions()->count() === 0) {
-                    if ($config['permissions'] === 'ALL') {
-                        $role->syncPermissions(Permission::all());
-                    } else {
-                        $role->syncPermissions($config['permissions']);
-                    }
-                    $rolesInitialized++;
-                } else {
-                    // Role already has custom permissions: PRESERVE THEM!
-                    // For admin, ensure any newly added system permissions are given to admin
-                    if ($roleName === 'admin' && count($allCreatedPermissions) > 0) {
-                        $role->givePermissionTo($allCreatedPermissions);
-                    }
-                }
-            }
-        }
-
-        // 3. Ensure current acting administrator has the admin role
-        if (!$user->hasRole('admin')) {
-            $user->assignRole('admin');
-        }
-
-        // Flush permissions cache
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        // Build human-friendly message
-        $details = [];
-        if ($newPermissionsCreated > 0) $details[] = "{$newPermissionsCreated} missing permission(s) created";
-        if ($newRolesCreated > 0) $details[] = "{$newRolesCreated} missing role(s) created";
-        if ($rolesInitialized > 0) $details[] = "{$rolesInitialized} empty role(s) initialized";
-
-        if (count($details) > 0) {
-            $feedback = "Roles & permissions synchronized successfully: " . implode(', ', $details) . ". Existing user assignments and custom permissions were fully preserved.";
-        } else {
-            $feedback = "All standard system roles and permissions are already verified and intact. No custom permissions or user assignments were changed.";
-        }
+        $seeder = new \Database\Seeders\RolesAndPermissionsSeeder();
+        $seeder->run();
 
         return redirect()->route('admin.roles.index', ['tab' => 'matrix'])
-            ->with('success', $feedback);
+            ->with('success', 'Roles and permissions synchronized to the standard module matrix. Legacy permissions removed, baseline role grants reset. Custom roles and user assignments were preserved.');
     }
 }
