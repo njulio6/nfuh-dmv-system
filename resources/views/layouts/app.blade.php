@@ -269,6 +269,27 @@
             box-shadow: none; /* No important to allow Tailwind focus rings to override */
         }
 
+        /* Responsive overflow guards (screen only, print must keep unbroken numbers) */
+        @media screen {
+            /* Grid items default to min-width: auto, so one long value or one wide table
+               stretches its track and breaks the whole card row. Let them shrink instead. */
+            main [class*="grid-cols"] > * {
+                min-width: 0;
+            }
+            /* Long amounts, emails and codes wrap inside their card instead of crossing the border */
+            .stat-card-gradient, .glass-surface, .glass-panel, .modal-glass, .premium-card {
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+            .font-display.font-extrabold,
+            main [class*="text-2xl"].font-extrabold,
+            main [class*="text-3xl"].font-extrabold,
+            main [class*="text-4xl"].font-extrabold {
+                overflow-wrap: anywhere;
+                font-variant-numeric: tabular-nums;
+            }
+        }
+
         /* legacy elements styling */
         .page-header {
             display: flex;

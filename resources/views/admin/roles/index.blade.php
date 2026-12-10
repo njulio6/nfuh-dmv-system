@@ -7,7 +7,7 @@
         activeTab: (['users', 'matrix', 'governance'].includes(new URLSearchParams(window.location.search).get('tab')))
             ? new URLSearchParams(window.location.search).get('tab')
             : '{{ session('compliance_warning') ? 'users' : (in_array(request('tab'), ['users', 'matrix', 'governance']) ? request('tab') : 'users') }}',
-        activeMatrixRole: new URLSearchParams(window.location.search).get('role') || '{{ request('role', $roles->first()?->name ?? 'admin') }}',
+        activeMatrixRole: new URLSearchParams(window.location.search).get('role') || '{{ request('role', optional($roles->firstWhere('name', '!=', 'member'))->name ?? optional($roles->first())->name ?? 'admin') }}',
         showFilterModal: false,
         editModalOpen: false,
         selectedUserId: null,
@@ -546,8 +546,8 @@
         @endif
 
         <!-- Role Selector Top Bar -->
-        <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 bg-white dark:bg-zinc-900/40 p-3.5 md:p-4 rounded-[10px] border border-zinc-200/60 dark:border-zinc-800/60 shadow-xs mb-6">
-            <div class="flex items-center gap-2.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2.5 bg-white dark:bg-zinc-900/40 p-3.5 md:p-4 rounded-[10px] border border-zinc-200/60 dark:border-zinc-800/60 shadow-xs mb-6">
+            <div class="flex items-center gap-2.5 shrink-0 w-full sm:w-auto">
                 <span class="p-1.5 bg-brand-subtle text-brand-primary rounded-[8px]">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
                 </span>
@@ -557,7 +557,7 @@
             </div>
 
             <!-- Segmented Role Switcher Pills (Direct 1-Click Access) -->
-            <div class="flex items-center gap-1.5 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap flex-1 min-w-0">
                 @foreach($roles as $r)
                     <button 
                         type="button" 
@@ -565,7 +565,7 @@
                         :class="activeMatrixRole === '{{ $r->name }}' 
                             ? 'bg-brand-primary text-brand-primary-text font-bold shadow-xs' 
                             : 'bg-zinc-100 hover:bg-zinc-200/70 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold'"
-                        class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[8px] text-[13px] font-bold transition-all cursor-pointer select-none"
+                        class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[8px] text-[13px] font-bold transition-all cursor-pointer select-none whitespace-nowrap"
                     >
                         <span class="font-bold">{{ ucfirst($r->name) }}</span>
                         <span 
@@ -578,13 +578,13 @@
                 @endforeach
             </div>
 
-            <div class="text-[13px] text-zinc-500 dark:text-zinc-400 font-medium shrink-0 hidden sm:block">
+            <div class="text-[13px] text-zinc-500 dark:text-zinc-400 font-medium shrink-0 hidden md:block">
                 <span class="font-bold text-zinc-900 dark:text-white" x-text="roleCounts[activeMatrixRole] || 0"></span> of 
                 <span x-text="'{{ $allPermissions->count() }}'"></span> active
             </div>
 
             <!-- Create Custom Role -->
-            <form method="POST" action="{{ route('admin.roles.store') }}" class="flex flex-col gap-1 shrink-0">
+            <form method="POST" action="{{ route('admin.roles.store') }}" class="flex flex-col gap-1 shrink-0 ml-auto">
                 @csrf
                 <div class="flex items-center gap-1.5">
                     <input 
@@ -593,12 +593,12 @@
                         value="{{ old('name') }}"
                         placeholder="New role name"
                         maxlength="50"
-                        class="w-36 px-2.5 py-1.5 text-[13px] font-medium rounded-[8px] border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:border-brand-primary focus:outline-none"
+                        class="w-28 sm:w-36 px-2.5 py-1.5 text-[13px] font-medium rounded-[8px] border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:border-brand-primary focus:outline-none"
                     >
                     <button 
                         type="submit" 
                         title="Create a custom role, then tick the modules it may manage"
-                        class="flex items-center gap-1 px-3 py-1.5 rounded-[8px] text-[13px] font-bold border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-brand-primary hover:text-brand-primary transition-all cursor-pointer select-none"
+                        class="flex items-center gap-1 px-3 py-1.5 rounded-[8px] text-[13px] font-bold border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-brand-primary hover:text-brand-primary transition-all cursor-pointer select-none whitespace-nowrap"
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
                         <span>Add Role</span>
@@ -698,7 +698,7 @@
                     </div>
 
                     <!-- Bottom Right Save Button -->
-                    <div class="flex items-center justify-end mb-6">
+                    <div class="flex flex-wrap items-center justify-end gap-3 mb-6">
                         <button 
                             type="submit" 
                             class="px-5 py-2.5 bg-zinc-950 hover:bg-zinc-900 dark:bg-zinc-50 dark:hover:bg-zinc-100 text-white dark:text-zinc-950 text-[13px] font-bold rounded-[10px] shadow-sm transition-all hover:scale-[1.01] active:scale-[0.98] cursor-pointer select-none"
@@ -713,7 +713,7 @@
                     <form 
                         method="POST" 
                         action="{{ route('admin.roles.destroy', $role->id) }}" 
-                        class="flex items-center justify-between gap-3 pb-6"
+                        class="flex flex-wrap items-center justify-between gap-3 pb-6"
                         onsubmit="return confirm('Delete the {{ $role->name }} role? Any standard role can be restored with Sync Defaults.');"
                     >
                         @csrf
