@@ -66,54 +66,67 @@ class RoleComplianceService
     }
 
     /**
-     * Human-readable permission metadata dictionary with titles, descriptions, and icons.
+     * Human-readable permission metadata dictionary with titles, plain-language
+     * descriptions, the exact menus a tick unlocks, and icons.
      */
     public static function getPermissionDefinitions(): array
     {
         return [
             'members.manage' => [
                 'label' => 'Manage Members',
-                'description' => 'Member registry, approvals, imports and traditional titles.',
+                'description' => 'Register, edit, approve and import members, and maintain the traditional title registry.',
+                'unlocks' => ['Members', 'Traditional Titles'],
                 'icon' => 'user-cog',
             ],
             'njangi.manage' => [
                 'label' => 'Manage Njangi',
-                'description' => 'Cycles, sessions, beneficiaries, contribution audit and ledger.',
+                'description' => 'Create cycles and sessions, assign beneficiaries, audit member payment submissions and keep the contribution ledger.',
+                'unlocks' => ['Cycles', 'Audit Submissions', 'Ledger'],
                 'icon' => 'refresh-cw',
             ],
             'savings.manage' => [
                 'label' => 'Manage Savings',
-                'description' => 'Savings balances, deposit verification, withdrawal approval and disbursement.',
+                'description' => 'Verify deposit requests, approve then disburse withdrawals, correct balances and read the savings ledger.',
+                'unlocks' => ['Balances', 'Deposit Requests', 'Withdrawals', 'Transactions'],
                 'icon' => 'piggy-bank',
             ],
             'loans.manage' => [
                 'label' => 'Manage Loans',
-                'description' => 'Loan review, approval, disbursement, repayments and sub-status configuration.',
+                'description' => 'Review, approve, disburse and reject loan applications, confirm repayment requests and configure loan sub-statuses.',
+                'unlocks' => ['Loans Overview', 'Sub Statuses', 'Repay Requests'],
                 'icon' => 'landmark',
             ],
             'attendance.manage' => [
                 'label' => 'Manage Attendance',
-                'description' => 'Attendance desk, roll-call, QR windows and session record clearing.',
+                'description' => 'Run the attendance desk, open QR check-in windows and clear or correct session records.',
+                'unlocks' => ['Attendance Desk'],
                 'icon' => 'clipboard-check',
             ],
             'reports.view' => [
                 'label' => 'View Reports',
-                'description' => 'Organization-wide reports and administrative CSV exports.',
+                'description' => 'Download union-wide data for every module as CSV. Read only, it changes no record and opens no admin page.',
+                'unlocks' => ['Dashboard export tiles', '13 CSV exports'],
                 'icon' => 'bar-chart-2',
             ],
             'settings.manage' => [
                 'label' => 'Manage Settings',
-                'description' => 'Update branding, themes, logos, timezone, and financial limits.',
+                'description' => 'Change branding, theme colours, logos, timezone and the financial limits used across the system.',
+                'unlocks' => ['Settings'],
+                'sensitive' => true,
                 'icon' => 'settings',
             ],
             'roles.manage' => [
                 'label' => 'Manage Roles',
-                'description' => 'Full access to role assignments and permission matrix.',
+                'description' => 'Assign roles to users and edit which permissions every role holds, including this screen.',
+                'unlocks' => ['Roles & Segregation of Duties'],
+                'sensitive' => true,
                 'icon' => 'shield-alert',
             ],
             'tools.manage' => [
                 'label' => 'Manage System Tools',
-                'description' => 'Run migrations, clear system caches, and link storage.',
+                'description' => 'Run migrations, clear system caches, link storage and use the demonstration reset tool.',
+                'unlocks' => ['System Tools'],
+                'sensitive' => true,
                 'icon' => 'wrench',
             ],
         ];

@@ -543,38 +543,71 @@
                     <!-- Filter Dropdowns -->
                     <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
                         <!-- Member Group Filter -->
-                        <div class="relative flex-1 sm:flex-none min-w-[160px]">
-                            <select 
-                                name="member_filter"
-                                onchange="this.form.submit()"
-                                class="w-full appearance-none bg-zinc-50/70 dark:bg-zinc-950/40 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 pl-3.5 pr-8 py-2.5 rounded-xl text-xs font-semibold focus:outline-none focus:border-brand-primary text-zinc-800 dark:text-zinc-200 cursor-pointer transition-colors shadow-2xs"
-                            >
-                                <option value="">All Members</option>
-                                <option value="cycle" {{ request('member_filter') === 'cycle' ? 'selected' : '' }}>Cycle Members</option>
-                                <option value="beneficiaries" {{ request('member_filter') === 'beneficiaries' ? 'selected' : '' }}>Beneficiaries</option>
-                            </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-zinc-400">
-                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
-                            </div>
+                        <div 
+                            class="relative flex-1 sm:flex-none min-w-[170px]" 
+                            x-data="{ filter: @js(in_array(request('member_filter'), ['cycle', 'beneficiaries'], true) ? request('member_filter') : ''), options: [{ v: '', l: 'All Members' }, { v: 'cycle', l: 'Cycle Members' }, { v: 'beneficiaries', l: 'Beneficiaries' }] }"
+                        >
+                            <input type="hidden" name="member_filter" :value="filter">
+
+                            <x-dropdown align="left" width="w-full" contentClasses="p-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl flex flex-col gap-0.5">
+                                <x-slot name="trigger">
+                                    <button 
+                                        type="button" 
+                                        class="w-full flex items-center justify-between gap-2 bg-zinc-50/70 dark:bg-zinc-950/40 hover:bg-zinc-100/60 dark:hover:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 pl-3.5 pr-3 py-2.5 rounded-xl text-xs font-semibold focus:outline-none focus:border-brand-primary text-zinc-800 dark:text-zinc-200 cursor-pointer transition-colors select-none shadow-2xs text-left"
+                                    >
+                                        <span class="truncate" x-text="(options.find(o => o.v === filter) || options[0]).l"></span>
+                                        <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-zinc-400 shrink-0"></i>
+                                    </button>
+                                </x-slot>
+
+                                <x-slot name="content">
+                                    <template x-for="opt in options" :key="opt.v">
+                                        <button 
+                                            type="button" 
+                                            @click="filter = opt.v; $nextTick(() => $el.closest('form').submit())"
+                                            class="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer text-left select-none"
+                                            :class="filter === opt.v ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white font-bold' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 hover:text-zinc-950 dark:hover:text-white'"
+                                        >
+                                            <span x-text="opt.l"></span>
+                                            <svg x-show="filter === opt.v" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-brand-primary shrink-0"><polyline points="20 6 9 17 4 12"/></svg>
+                                        </button>
+                                    </template>
+                                </x-slot>
+                            </x-dropdown>
                         </div>
 
                         <!-- Verification Status Filter -->
-                        <div class="relative flex-1 sm:flex-none min-w-[160px]">
-                            <select 
-                                name="attendance_filter" 
-                                onchange="this.form.submit()"
-                                class="w-full appearance-none bg-zinc-50/70 dark:bg-zinc-950/40 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 pl-3.5 pr-8 py-2.5 rounded-xl text-xs font-semibold focus:outline-none focus:border-brand-primary text-zinc-800 dark:text-zinc-200 cursor-pointer transition-colors shadow-2xs"
-                            >
-                                <option value="">All Verification Status</option>
-                                <option value="present" {{ request('attendance_filter') === 'present' ? 'selected' : '' }}>Present (All)</option>
-                                <option value="qr_checkin" {{ request('attendance_filter') === 'qr_checkin' ? 'selected' : '' }}>QR Self Check-In</option>
-                                <option value="absent" {{ request('attendance_filter') === 'absent' ? 'selected' : '' }}>Absent</option>
-                                <option value="excused" {{ request('attendance_filter') === 'excused' ? 'selected' : '' }}>Excused</option>
-                                <option value="unverified" {{ request('attendance_filter') === 'unverified' ? 'selected' : '' }}>Unverified</option>
-                            </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-zinc-400">
-                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
-                            </div>
+                        <div 
+                            class="relative flex-1 sm:flex-none min-w-[190px]" 
+                            x-data="{ filter: @js(in_array(request('attendance_filter'), ['present', 'qr_checkin', 'absent', 'excused', 'unverified'], true) ? request('attendance_filter') : ''), options: [{ v: '', l: 'All Verification Status' }, { v: 'present', l: 'Present (All)' }, { v: 'qr_checkin', l: 'QR Self Check-In' }, { v: 'absent', l: 'Absent' }, { v: 'excused', l: 'Excused' }, { v: 'unverified', l: 'Unverified' }] }"
+                        >
+                            <input type="hidden" name="attendance_filter" :value="filter">
+
+                            <x-dropdown align="left" width="w-full" contentClasses="p-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl flex flex-col gap-0.5">
+                                <x-slot name="trigger">
+                                    <button 
+                                        type="button" 
+                                        class="w-full flex items-center justify-between gap-2 bg-zinc-50/70 dark:bg-zinc-950/40 hover:bg-zinc-100/60 dark:hover:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 pl-3.5 pr-3 py-2.5 rounded-xl text-xs font-semibold focus:outline-none focus:border-brand-primary text-zinc-800 dark:text-zinc-200 cursor-pointer transition-colors select-none shadow-2xs text-left"
+                                    >
+                                        <span class="truncate" x-text="(options.find(o => o.v === filter) || options[0]).l"></span>
+                                        <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-zinc-400 shrink-0"></i>
+                                    </button>
+                                </x-slot>
+
+                                <x-slot name="content">
+                                    <template x-for="opt in options" :key="opt.v">
+                                        <button 
+                                            type="button" 
+                                            @click="filter = opt.v; $nextTick(() => $el.closest('form').submit())"
+                                            class="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer text-left select-none"
+                                            :class="filter === opt.v ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white font-bold' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 hover:text-zinc-950 dark:hover:text-white'"
+                                        >
+                                            <span x-text="opt.l"></span>
+                                            <svg x-show="filter === opt.v" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-brand-primary shrink-0"><polyline points="20 6 9 17 4 12"/></svg>
+                                        </button>
+                                    </template>
+                                </x-slot>
+                            </x-dropdown>
                         </div>
 
                         <!-- Export CSV Button -->

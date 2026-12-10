@@ -267,3 +267,36 @@ test('the withdrawal queue link and badge render in both the desktop sidebar and
     $otherHtml = $this->actingAs($loanCommittee)->get(route('dashboard'))->getContent();
     expect(substr_count($otherHtml, $needle))->toBe(0);
 });
+
+test('matrix screen explains in plain language what each permission grants', function () {
+    $admin = matrixRole('admin');
+    $html = $this->actingAs($admin)
+        ->get(route('admin.roles.index', ['tab' => 'matrix']))
+        ->assertOk()
+        ->getContent();
+
+    $definitions = \App\Services\RoleComplianceService::getPermissionDefinitions();
+    expect(array_keys($definitions))->toHaveCount(9);
+
+    foreach ($definitions as $name => $meta) {
+        expect($html)->toContain(e($meta['label']));
+        expect($html)->toContain(e($meta['description']));
+        expect($meta['unlocks'])->not->toBeEmpty();
+        foreach ($meta['unlocks'] as $unlocked) {
+            expect($html)->toContain(e($unlocked));
+        }
+    }
+
+    // The view renders one matrix block per role, hidden with x-show, so every
+    // role contributes a full copy of the nine explanations.
+    $blocks = \Spatie\Permission\Models\Role::count();
+    expect(substr_count($html, 'Unlocks:'))->toBe(9 * $blocks);
+    expect(substr_count($html, 'High privilege'))->toBe(3 * $blocks);
+    expect($html)->toContain('Rules that apply whatever you tick');
+
+    // Role switcher stays folded: two pills plus the active one, the rest in a dropdown.
+    expect(substr_count($html, "x-show=\"primaryRoleNames.includes("))->toBe($blocks);
+    expect(substr_count($html, 'x-show="overflowRoles.length > 0"'))->toBe(1);
+    expect(substr_count($html, 'x-for="r in overflowRoles"'))->toBe(1);
+    expect($html)->toContain('rolePillLimit: 2');
+});

@@ -1,6 +1,9 @@
 @extends('layouts.app')
 
 @section('content')
+@php
+    $matrixRoleOptions = $roles->map(fn ($r) => ['name' => $r->name, 'count' => $r->permissions->count()])->values();
+@endphp
 <!-- Alpine context for Roles & Permissions dashboard -->
 <div 
     x-data="{
@@ -21,10 +24,23 @@
             { roles: ['Treasurer', 'Financial Secretary'], message: 'Advisory Warning: Combining Treasurer (cash custodian) with Financial Secretary (bookkeeper) reduces segregation of duties.' }
         ],
 
-        roleCounts: {
-            @foreach($roles as $r)
-                '{{ $r->name }}': {{ $r->permissions->count() }},
-            @endforeach
+        // Role switcher shows a maximum of three pills, the rest fold into a dropdown
+        matrixRoles: @js($matrixRoleOptions),
+        get roleCounts() {
+            return Object.fromEntries(this.matrixRoles.map(r => [r.name, r.count]));
+        },
+        rolePillLimit: 2,
+        get primaryRoleNames() {
+            const names = this.matrixRoles.slice(0, this.rolePillLimit).map(r => r.name);
+            if (this.activeMatrixRole
+                && !names.includes(this.activeMatrixRole)
+                && this.matrixRoles.some(r => r.name === this.activeMatrixRole)) {
+                names.push(this.activeMatrixRole);
+            }
+            return names;
+        },
+        get overflowRoles() {
+            return this.matrixRoles.filter(r => !this.primaryRoleNames.includes(r.name));
         },
 
         openEditModal(userId, name, currentRoles) {
@@ -561,6 +577,7 @@
                 @foreach($roles as $r)
                     <button 
                         type="button" 
+                        x-show="primaryRoleNames.includes('{{ $r->name }}')"
                         @click="activeMatrixRole = '{{ $r->name }}'" 
                         :class="activeMatrixRole === '{{ $r->name }}' 
                             ? 'bg-brand-primary text-brand-primary-text font-bold shadow-xs' 
@@ -576,6 +593,50 @@
                         </span>
                     </button>
                 @endforeach
+
+                <!-- Remaining roles -->
+                <div 
+                    class="relative" 
+                    x-show="overflowRoles.length > 0" 
+                    x-data="{ roleMenu: false }" 
+                    @click.outside="roleMenu = false" 
+                    @keydown.escape.window="roleMenu = false"
+                    x-cloak
+                >
+                    <button 
+                        type="button" 
+                        @click="roleMenu = !roleMenu" 
+                        :aria-expanded="roleMenu"
+                        title="Show the other roles"
+                        class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[8px] text-[13px] font-bold border border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-200 hover:border-brand-primary hover:text-brand-primary transition-all cursor-pointer select-none whitespace-nowrap"
+                    >
+                        <span x-text="'+' + overflowRoles.length"></span>
+                        <span>more</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 transition-transform" :class="roleMenu ? 'rotate-180' : ''"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <div 
+                        x-show="roleMenu" 
+                        x-transition.origin.top.right 
+                        x-cloak
+                        class="absolute right-0 top-full mt-1.5 z-40 w-60 max-h-72 overflow-y-auto rounded-[10px] border border-zinc-200/70 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xl p-1.5 flex flex-col gap-0.5"
+                    >
+                        <template x-for="r in overflowRoles" :key="r.name">
+                            <button 
+                                type="button" 
+                                @click="activeMatrixRole = r.name; roleMenu = false" 
+                                class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[8px] text-[13px] font-bold text-left transition-colors"
+                                :class="activeMatrixRole === r.name ? 'bg-brand-primary text-brand-primary-text' : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800'"
+                            >
+                                <span class="truncate capitalize" x-text="r.name"></span>
+                                <span 
+                                    class="px-1.5 rounded-full text-[11px] font-mono font-bold shrink-0"
+                                    :class="activeMatrixRole === r.name ? 'bg-white/20 text-current' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300'"
+                                    x-text="r.count"
+                                ></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
             </div>
 
             <div class="text-[13px] text-zinc-500 dark:text-zinc-400 font-medium shrink-0 hidden md:block">
@@ -586,19 +647,19 @@
             <!-- Create Custom Role -->
             <form method="POST" action="{{ route('admin.roles.store') }}" class="flex flex-col gap-1 shrink-0 ml-auto">
                 @csrf
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 flex-wrap">
                     <input 
                         type="text" 
                         name="name" 
                         value="{{ old('name') }}"
                         placeholder="New role name"
                         maxlength="50"
-                        class="w-28 sm:w-36 px-2.5 py-1.5 text-[13px] font-medium rounded-[8px] border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:border-brand-primary focus:outline-none"
+                        class="!h-[36px] !w-28 sm:!w-36 !px-2.5 !py-0 text-[13px] font-medium rounded-[8px] border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:border-brand-primary focus:outline-none"
                     >
                     <button 
                         type="submit" 
                         title="Create a custom role, then tick the modules it may manage"
-                        class="flex items-center gap-1 px-3 py-1.5 rounded-[8px] text-[13px] font-bold border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-brand-primary hover:text-brand-primary transition-all cursor-pointer select-none whitespace-nowrap"
+                        class="h-[36px] shrink-0 flex items-center justify-center gap-1 px-3 py-0 rounded-[8px] text-[13px] font-bold border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-brand-primary hover:text-brand-primary transition-all cursor-pointer select-none whitespace-nowrap"
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
                         <span>Add Role</span>
@@ -677,17 +738,34 @@
                                                 $pLabel = $pMeta['label'] ?? ucwords(str_replace(['.', '_'], ' ', $perm->name));
                                                 $isChecked = in_array($perm->name, $rolePermissions);
                                             @endphp
-                                            <label class="flex items-center gap-3 cursor-pointer group select-none py-0.5">
+                                            <label class="flex items-start gap-3 cursor-pointer group select-none py-0.5">
                                                 <input 
                                                     type="checkbox" 
                                                     name="permissions[]" 
                                                     value="{{ $perm->name }}"
                                                     style="accent-color: var(--brand-primary);"
-                                                    class="perm-{{ Str::slug($moduleName) }}-{{ $role->id }} rounded text-brand-primary focus:ring-brand-primary border-zinc-300 dark:border-zinc-700 w-[18px] h-[18px] cursor-pointer"
+                                                    class="mt-0.5 perm-{{ Str::slug($moduleName) }}-{{ $role->id }} rounded text-brand-primary focus:ring-brand-primary border-zinc-300 dark:border-zinc-700 w-[18px] h-[18px] shrink-0 cursor-pointer"
                                                     {{ $isChecked ? 'checked' : '' }}
                                                 >
-                                                <span class="text-zinc-800 dark:text-zinc-200 text-[13.5px] font-medium group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
-                                                    {{ $pLabel }}
+                                                <span class="min-w-0">
+                                                    <span class="flex items-center gap-2 flex-wrap">
+                                                        <span class="text-zinc-800 dark:text-zinc-200 text-[13.5px] font-bold group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
+                                                            {{ $pLabel }}
+                                                        </span>
+                                                        @if(!empty($pMeta['sensitive']))
+                                                            <span class="text-[10px] font-bold uppercase tracking-wide text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded px-1.5 py-px whitespace-nowrap">High privilege</span>
+                                                        @endif
+                                                    </span>
+                                                    @if(!empty($pMeta['description']))
+                                                        <span class="block text-[11.5px] text-zinc-500 dark:text-zinc-400 leading-snug mt-1">
+                                                            {{ $pMeta['description'] }}
+                                                        </span>
+                                                    @endif
+                                                    @if(!empty($pMeta['unlocks']))
+                                                        <span class="block text-[11px] text-zinc-400 dark:text-zinc-500 leading-snug mt-1">
+                                                            <span class="font-bold text-zinc-500 dark:text-zinc-400">Unlocks:</span> {{ implode('  ·  ', $pMeta['unlocks']) }}
+                                                        </span>
+                                                    @endif
                                                 </span>
                                             </label>
                                         @endforeach
@@ -695,6 +773,20 @@
                                 </div>
                             </div>
                         @endforeach
+                    </div>
+
+                    <!-- Shared rules that no permission can switch off -->
+                    <div class="bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200/60 dark:border-zinc-800/60 rounded-[10px] p-4 mb-6">
+                        <div class="flex items-center gap-2 mb-2.5">
+                            <i data-lucide="shield-check" class="w-4 h-4 text-brand-primary shrink-0"></i>
+                            <span class="text-[12.5px] font-bold text-zinc-700 dark:text-zinc-200">Rules that apply whatever you tick</span>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-[12px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                            <div class="flex gap-2"><span class="text-zinc-300 dark:text-zinc-600 font-bold shrink-0">1.</span><span>Any single tick above also moves that user into the Officer View portal.</span></div>
+                            <div class="flex gap-2"><span class="text-zinc-300 dark:text-zinc-600 font-bold shrink-0">2.</span><span>Permission never overrides segregation of duties: no officer can approve, disburse or reject their own request.</span></div>
+                            <div class="flex gap-2"><span class="text-zinc-300 dark:text-zinc-600 font-bold shrink-0">3.</span><span>Members need no permission to apply for loans, submit savings or njangi payments, that is built in.</span></div>
+                            <div class="flex gap-2"><span class="text-zinc-300 dark:text-zinc-600 font-bold shrink-0">4.</span><span>Users in the admin role always hold all nine permissions and cannot be locked out of this screen.</span></div>
+                        </div>
                     </div>
 
                     <!-- Bottom Right Save Button -->
